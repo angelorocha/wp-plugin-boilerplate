@@ -153,7 +153,7 @@ These checks require only PHP CLI; they exercise the actual plugin classes with 
 
 ## PHP Testing Environment
 
-The test environment is independent of frontend compilation and production distribution. The plugin runtime still supports PHP 8.1+ and WordPress 6.1+ as compatibility targets. Development tools can have higher requirements: use PHP 8.3 or another maintained compatible version, Composer 2, and the extensions required by the selected development packages (including DOM/XML, mbstring and tokenizer). Pest 2 uses PHPUnit 10; recent Pest 2 releases require PHP 8.2 or later. The existing Composer dependency ranges are retained. Composer resolves packages for the host PHP platform; `composer.lock` retains the existing unversioned policy. Do not bypass security advisories or platform requirements if dependency resolution fails. For coverage, enable Xdebug in coverage mode or PCOV. PHPStan analyzes against PHP 8.1 using the WordPress extension and a small constants-only bootstrap; it does not load a real WordPress site or run plugin initialization hooks.
+The test environment is independent of frontend compilation and production distribution. The plugin runtime still supports PHP 8.1+ and WordPress 6.1+ as compatibility targets. Development tools can have higher requirements: use PHP 8.3 or another maintained compatible version, Composer 2, and the extensions required by the selected development packages (including DOM/XML, mbstring and tokenizer). Pest 2 uses PHPUnit 10; recent Pest 2 releases require PHP 8.2 or later. The development dependency also permits Pest 4 (PHP 8.3+), which uses PHPUnit 12 and allows a PHP 8.5-compatible ParaTest release. The PHP 8.2 runner can still resolve Pest 2; on PHP 8.3 or later Composer may select Pest 4. The runtime minimum remains PHP 8.1. Composer resolves packages for the host PHP platform; `composer.lock` retains the existing unversioned policy. Do not bypass security advisories or platform requirements if dependency resolution fails. For coverage, enable Xdebug in coverage mode or PCOV. PHPStan analyzes against PHP 8.1 using the WordPress extension and a small constants-only bootstrap; it does not load a real WordPress site or run plugin initialization hooks.
 
 ```bash
 composer validate --no-check-publish
@@ -313,7 +313,7 @@ The active `.github/workflows/code-quality.yml` workflow runs on branch pushes (
 | --- | --- | --- |
 | PHP foundation | PHP 8.1–8.5 | Syntax of tracked PHP files, standalone foundation and environment checks. |
 | PHP quality | PHP 8.3, Composer 2 | Manifest validation, fresh development dependencies, Composer audit, PHPCS and PHPStan. |
-| PHP unit tests | PHP 8.2–8.5, Composer 2 | Pest with development dependencies resolved for each PHP version. |
+| PHP unit tests | PHP 8.2–8.5, Composer 2 | Pest 2 or 4 with development dependencies resolved for each PHP version; PHP 8.5 requires a compatible Pest 4 dependency set. |
 | Frontend quality | Node 24.x, npm 11.x | `npm ci`, `npm audit`, ESLint and Stylelint. |
 | Frontend and build tooling tests | Node 24.x, npm 11.x | Pipeline, real asset compilation, watch recovery, lint policy and real lint tooling tests. |
 | Build and distribution | Node 24.x, npm 11.x, PHP 8.3 | `composer build`, distribution regression suite, repeated-build SHA-256 check and artifact upload. |
