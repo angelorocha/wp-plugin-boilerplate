@@ -14,3 +14,42 @@ To ensure code quality and adherence to WordPress standards, the project include
 1. **Setup:** Clone the repository and run `composer install` and `npm install` in the root directory to install PHP and Node.js dependencies.
 2. **Asset Compilation:** Use the Gulp tasks defined in `tasks/` to compile SASS stylesheets, process JavaScript files, and optimize images from source directories (`src/`).
 3. **Production Build:** Run the build script located at `.build/build.sh` (or `.build/build.ps1` on Windows) to package a clean, production-ready release omitting development assets, test files, and source code.
+
+## Asset Pipeline
+
+The build tools require Node.js 24.x and npm 11.x, without pinning minor or patch releases. Install the locked dependencies with `npm ci`. Use `npm install` when intentionally updating dependencies, and commit the resulting `package-lock.json`.
+
+| Command | Description |
+| --- | --- |
+| `npm run build` | Synchronize the plugin version and build all assets. |
+| `npm run dev` / `npm run watch` | Build and watch both asset scopes. |
+| `npm run watch:admin` / `npm run watch:public` | Build and watch one scope. |
+| `npm run build:admin` / `npm run build:public` | Build one scope and exit. |
+| `npm run build:css` / `npm run build:js` / `npm run build:images` | Build one asset type in both scopes. |
+| `npm run clean` | Remove known CSS/JS bundles, source maps and unchanged, tracked image outputs. |
+| `npm run rebuild` | Explicitly clean generated assets and then build. |
+| `npm run version:sync` | Synchronize npm versions from the plugin header. |
+| `npm run test:build` | Run dependency-independent pipeline unit tests. |
+| `npm run test:assets` | Test real Sass, JavaScript and image processing. |
+| `npm run test:watch` | Test recovery from real compiler errors in an isolated temporary project. |
+
+The original Gulp tasks remain available, including `npx gulp watch`, `sass-compile`, `sass-compile-admin`, `js-compile`, `js-compile-admin`, `imagemin`, `imagemin-admin` and `sync-version`. Linting is independent of asset compilation. Build commands fail on actual compilation errors; watch mode reports compiler errors and retries on subsequent changes without deleting the last successful output. `clean` and `rebuild` explicitly remove generated assets, so use an ordinary build or watch to retain the previous output if compilation fails. Do not run clean or a separate build concurrently with a watcher.
+
+### Styles and JavaScript
+
+Sass compiles only `admin.scss` and `public.scss`, using their `@use` and `@forward` dependencies. CSS and JavaScript bundles include relative source maps with embedded sources. JavaScript files are discovered recursively and ordered by their relative paths. To prioritize exact files, optionally add the following properties to `config.json` (only list files that actually exist):
+
+```json
+{
+  "adminJSOrder": ["utilities.js", "admin.js"],
+  "publicJSOrder": ["utilities.js", "public.js"]
+}
+```
+
+Unlisted files follow in deterministic order. Duplicate or unknown entries produce a compilation error. These are classic browser scripts, not ES module bundles; minification does not transpile syntax for older browsers. Restart the watcher after editing `config.json`.
+
+### Images and generated files
+
+JPG/JPEG, PNG, GIF, WebP, AVIF and SVG assets retain their names and relative subdirectories. JPEG uses quality 80 with orientation correction; PNG and static WebP use lossless compression where supported. Re-encoded raster files replace their input copy only when smaller. GIF, animated PNG/WebP and AVIF are copied without re-encoding to protect animation, timing and format features. SVG optimization is deliberately conservative to preserve IDs, viewBox, accessibility and references; advanced SVGs with scripts, foreign objects, document types or XML stylesheets are copied unchanged. Unsupported files, including PHP placeholders, are not copied.
+
+Image ownership is recorded locally in `.build/asset-cache/` (ignored by Git). When a source is removed, the next successful image build deletes its previously generated output only if the output has not been modified manually. Untracked images, including legacy outputs from before ownership tracking, are left untouched. Keep image originals in the source directory; do not edit generated copies. Asset paths remain configurable inside their respective `admin/assets/` and `public/assets/` directories, must be disjoint, and cannot traverse symbolic links or junctions below the project root.

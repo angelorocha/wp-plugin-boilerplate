@@ -1,76 +1,99 @@
 import gulp from 'gulp';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { validateContexts } from './tasks/paths.js';
+import { recoverableTask } from './tasks/watch.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const config = JSON.parse(readFileSync(resolve(root, 'config.json'), 'utf8'));
 const taskModule = (name) => import(pathToFileURL(resolve(root, config.tasksPath, `${name}.js`)).href);
-// Load task modules on demand, without top-level await in the Gulp entrypoint.
-const compileStyles = async (context) => (await taskModule('styles')).compileStyles(context);
-const compileJavaScript = async (context) => (await taskModule('javascript')).compileJavaScript(context);
-const compileImages = async (context) => (await taskModule('images')).compileImages(context);
-const syncVersion = async (directory) => (await taskModule('sync-version')).syncVersion(directory);
-
 const admin = {
-	name: 'admin',
+	root, name: 'admin',
 	stylesOrigin: resolve(root, config.adminStylesOrigin),
 	stylesDestination: resolve(root, config.adminStyleDestination),
 	jsOrigin: resolve(root, config.adminJSOrigin),
 	jsDestination: resolve(root, config.adminJSDestination),
+	jsOrder: config.adminJSOrder ?? [],
 	imagesOrigin: resolve(root, config.adminImageSrcFolder),
 	imagesDestination: resolve(root, config.adminImageDestFolder),
+	imageState: resolve(root, '.build/asset-cache/admin-images.json'),
 };
 const publicAssets = {
-	name: 'public',
+	root, name: 'public',
 	stylesOrigin: resolve(root, config.publicStylesOrigin),
 	stylesDestination: resolve(root, config.publicStyleDestination),
 	jsOrigin: resolve(root, config.publicJSOrigin),
 	jsDestination: resolve(root, config.publicJSDestination),
+	jsOrder: config.publicJSOrder ?? [],
 	imagesOrigin: resolve(root, config.imageSrcFolder),
 	imagesDestination: resolve(root, config.imageDestFolder),
+	imageState: resolve(root, '.build/asset-cache/public-images.json'),
 };
-
-const tasks = {
-	'sync-version': () => syncVersion(root),
-	'sass-compile': () => compileStyles(publicAssets),
-	'sass-compile-admin': () => compileStyles(admin),
-	'js-compile': () => compileJavaScript(publicAssets),
-	'js-compile-admin': () => compileJavaScript(admin),
-	'imagemin': () => compileImages(publicAssets),
-	'imagemin-admin': () => compileImages(admin),
+const contexts = [admin, publicAssets];
+const execute = (module, method, context) => async () => {
+	await validateContexts(root, contexts);
+	await (await taskModule(module))[method](context);
 };
-for (const [name, task] of Object.entries(tasks)) gulp.task(name, task);
-
-// Builds fail on compilation errors. Watch mode reports errors without exiting.
-const recoverable = (name) => {
-	const task = async () => {
-		try {
-			await tasks[name]();
-		} catch (error) {
-			console.error(`[${name}] ${error.stack || error.message || error}`);
-		}
-	};
-	task.displayName = name;
-	return task;
-};
-
-const sourceGlob = (directory, pattern) => `${directory.replace(/\\/g, '/').replace(/\/$/, '')}/${pattern}`;
-async function watchFiles() {
-	const sources = [
-		[config.publicStylesOrigin, '**/*.scss', 'sass-compile'],
-		[config.adminStylesOrigin, '**/*.scss', 'sass-compile-admin'],
-		[config.publicJSOrigin, '**/*.js', 'js-compile'],
-		[config.adminJSOrigin, '**/*.js', 'js-compile-admin'],
-		[config.imageSrcFolder, '**/*', 'imagemin'],
-		[config.adminImageSrcFolder, '**/*', 'imagemin-admin'],
-	];
-	for (const [directory, pattern, name] of sources) {
-		gulp.watch(sourceGlob(directory, pattern), { cwd: root }, recoverable(name));
+const sync = () => taskModule('sync-version').then(({ syncVersion }) => syncVersion(root));
+const tasks = { 'sync-version': sync };
+const sources = [];
+const groups = { admin: [], public: [], css: [], js: [], images: [] };
+for (const context of contexts) {
+	const suffix = context.name === 'admin' ? '-admin' : '';
+	for (const [base, module, method, directory, pattern, group] of [
+		['sass-compile', 'styles', 'compileStyles', context.stylesOrigin, '**/*.scss', 'css'],
+		['js-compile', 'javascript', 'compileJavaScript', context.jsOrigin, '**/*.js', 'js'],
+		['imagemin', 'images', 'compileImages', context.imagesOrigin, '**/*', 'images'],
+	]) {
+		const name = base + suffix;
+		tasks[name] = execute(module, method, context);
+		groups[context.name].push(name);
+		groups[group].push(name);
+		sources.push({ name, directory, pattern, context: context.name });
 	}
 }
+for (const [name, task] of Object.entries(tasks)) gulp.task(name, task);
+const all = [...groups.admin, ...groups.public];
+const build = gulp.series('sync-version', gulp.parallel(...all));
+for (const [group, names] of Object.entries(groups)) {
+	gulp.task(`build-${group}`, gulp.series('sync-version', gulp.parallel(...names)));
+}
+const clean = gulp.parallel(...contexts.map((context) => execute('clean', 'cleanAssets', context)));
+gulp.task('clean', clean);
+gulp.task('rebuild', gulp.series(clean, build));
 
-const names = Object.keys(tasks).filter((name) => name !== 'sync-version');
-export const watch = gulp.series(recoverable('sync-version'), gulp.parallel(...names.map(recoverable)), watchFiles);
+const sourceGlob = (directory, pattern) => `${directory.replace(/\\/g, '/').replace(/\/$/, '')}/${pattern}`;
+function watchScope(scope) {
+	return async function watchFiles() {
+		await validateContexts(root, contexts);
+		await recoverableTask('sync-version', sync)();
+		const watchers = [];
+		try {
+			const initial = sources.filter((source) => !scope || scope === source.context).map((source) => {
+				const run = recoverableTask(source.name, tasks[source.name]);
+				const watcher = gulp.watch(sourceGlob(relative(root, source.directory), source.pattern), {
+					cwd: root, ignoreInitial: true, queue: true,
+				}, run);
+				watchers.push(watcher);
+				return new Promise((resolve, reject) => {
+					watcher.once('error', reject);
+					watcher.once('ready', () => {
+						watcher.removeListener('error', reject);
+						watcher.on('error', (error) => console.error(`[Watch] ${error.message}`));
+						resolve(run());
+					});
+				});
+			});
+			await Promise.all(initial);
+		} catch (error) {
+			await Promise.all(watchers.map((watcher) => watcher.close()));
+			throw error;
+		}
+	};
+}
+export const watch = watchScope();
 export const dev = watch;
-export default gulp.series('sync-version', gulp.parallel(...names));
+gulp.task('watch-admin', watchScope('admin'));
+gulp.task('watch-public', watchScope('public'));
+export default build;

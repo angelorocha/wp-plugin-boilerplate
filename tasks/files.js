@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, relative, resolve, sep } from 'node:path';
 
@@ -25,19 +25,49 @@ export async function listFiles(directory) {
 	});
 }
 
-// Stage all outputs before replacing existing files. A compiler failure never
-// reaches this function, so the last successful build remains available.
+// Stage all files before publishing. Restore previous outputs if a replacement
+// fails. Temporary files live beside their destination (same filesystem).
 export async function writeOutputs(outputs) {
 	const staged = [];
+	const destinations = new Set();
 	try {
 		for (const [file, contents] of outputs) {
+			if (destinations.has(file)) throw new Error(`Duplicate output: ${file}`);
+			destinations.add(file);
 			await mkdir(dirname(file), { recursive: true });
-			const temporary = `${file}.${randomUUID()}.tmp`;
-			staged.push([temporary, file]);
-			await writeFile(temporary, contents, { flag: 'wx' });
+			const entry = { file, temporary: `${file}.${randomUUID()}.tmp`, backup: null, published: false };
+			staged.push(entry);
+			try {
+				const stat = await lstat(file);
+				if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Output is not a regular file: ${file}`);
+				entry.backup = `${file}.${randomUUID()}.bak`;
+				await copyFile(file, entry.backup);
+			} catch (error) {
+				if (error.code !== 'ENOENT') throw error;
+				entry.backup = null;
+			}
+			await writeFile(entry.temporary, contents, { flag: 'wx' });
 		}
-		for (const [temporary, file] of staged) await rename(temporary, file);
+		for (const entry of staged) {
+			await rename(entry.temporary, entry.file);
+			entry.published = true;
+		}
+	} catch (error) {
+		const failures = [];
+		for (const entry of staged.reverse()) {
+			if (!entry.published) continue;
+			try {
+				if (entry.backup) await rename(entry.backup, entry.file);
+				else await rm(entry.file, { force: true });
+			} catch (rollbackError) {
+				failures.push(rollbackError);
+				// Leave the backup on disk if recovery itself fails.
+				entry.backup = null;
+			}
+		}
+		if (failures.length) throw new AggregateError([error, ...failures], 'Output replacement and rollback failed.');
+		throw error;
 	} finally {
-		await Promise.all(staged.map(([temporary]) => rm(temporary, { force: true })));
+		await Promise.all(staged.flatMap(({ temporary, backup }) => [temporary, backup].filter(Boolean)).map((file) => rm(file, { force: true })));
 	}
 }

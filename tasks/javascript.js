@@ -1,11 +1,13 @@
 import { readFile } from 'node:fs/promises';
-import { extname, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { minify } from 'terser';
-import { listFiles, portablePath, writeOutputs } from './files.js';
+import { portablePath, writeOutputs } from './files.js';
+import { orderedJavaScript } from './order.js';
+import { safePath } from './paths.js';
 
 export async function compileJavaScript(context) {
 	const name = `${context.name}.min.js`;
-	const files = (await listFiles(context.jsOrigin)).filter((file) => extname(file) === '.js');
+	const files = await orderedJavaScript(context.jsOrigin, context.jsOrder);
 	const sources = Object.create(null);
 	for (const file of files) {
 		sources[portablePath(relative(context.jsDestination, file))] = await readFile(file, 'utf8');
@@ -22,6 +24,8 @@ export async function compileJavaScript(context) {
 	if (typeof result.code !== 'string' || typeof result.map !== 'string') {
 		throw new Error(`JavaScript compilation did not produce both outputs for ${name}.`);
 	}
+	await safePath(context.root, resolve(context.jsDestination, name));
+	await safePath(context.root, resolve(context.jsDestination, `${name}.map`));
 	await writeOutputs([
 		[resolve(context.jsDestination, `${name}.map`), result.map],
 		[resolve(context.jsDestination, name), `${result.code}\n`],

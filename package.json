@@ -6,7 +6,19 @@
     "build": "gulp",
     "watch": "gulp watch",
     "dev": "gulp dev",
-    "test:build": "node --test tasks/tests/build.test.js"
+    "test:build": "node --test tasks/tests/build.test.js",
+    "build:admin": "gulp build-admin",
+    "build:public": "gulp build-public",
+    "build:css": "gulp build-css",
+    "build:js": "gulp build-js",
+    "build:images": "gulp build-images",
+    "watch:admin": "gulp watch-admin",
+    "watch:public": "gulp watch-public",
+    "clean": "gulp clean",
+    "rebuild": "gulp rebuild",
+    "version:sync": "gulp sync-version",
+    "test:assets": "node --test tasks/tests/assets.test.js",
+    "test:watch": "node --test tasks/tests/watch.test.js"
   },
   "repository": {
     "type": "git",
