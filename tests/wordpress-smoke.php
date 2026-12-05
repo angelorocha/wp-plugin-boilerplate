@@ -5,6 +5,7 @@ use BoilerplatePluginName\Admin\Template;
 
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type() ) { exit( 1 ); }
 require_once ABSPATH . 'wp-admin/includes/admin.php';
+WP_CLI::log( 'WordPress ' . get_bloginfo( 'version' ) . '; PHP ' . PHP_VERSION );
 
 function wpbb_assert( bool $condition, string $message ): void {
 	if ( ! $condition ) { WP_CLI::error( $message ); }
