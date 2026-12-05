@@ -1,19 +1,133 @@
 # WordPress Plugin Boilerplate
 
-This repository serves as a modern boilerplate designed for fast and standardized WordPress plugin development. It comes pre-configured with a clean architecture separating *Admin* and *Public* scopes, dependency management via Composer (with PSR-4/autoloader support), and front-end build automation using Gulp, SASS, and JavaScript/image minification. It provides a solid foundation for building scalable, high-performance plugins ready for production.
+A generic, GPL-licensed starting point for developing WordPress plugins with a stable Admin/Public architecture, a local PSR-4 autoloader, modern asset tooling, automated quality checks, disposable WordPress testing and a verified distribution builder.
 
-## 🚀 Development Environment & Tooling
+The repository is a development template, not a finished plugin for submission to WordPress.org. Its generic identity is intentional. Derive a separately named plugin, implement its functionality and complete its metadata before publication.
 
-To ensure code quality and adherence to WordPress standards, the project includes pre-configured testing and static analysis tools:
-- **Testing & Quality:** Integrated setup for PHPUnit, PHPStan, and PHP_CodeSniffer (PHPCS tailored to WordPress Coding Standards).
-- **Docker Support:** Containerized environment available via `.build/docker-compose.yml` for quick local WordPress setup.
-- **Continuous Integration:** Independent GitHub Actions quality, test and distribution jobs. WordPress.org publication is disabled by default and requires deliberate configuration.
+## Contents
 
-## 🛠️ Getting Started
+- [Requirements and compatibility](#requirements-and-compatibility)
+- [Getting started](#getting-started)
+- [Repository structure](#repository-structure)
+- [Create a plugin from this boilerplate](#create-a-plugin-from-this-boilerplate)
+- [Asset pipeline](#asset-pipeline)
+- [Frontend code quality](#frontend-code-quality)
+- [PHP foundation](#php-foundation)
+- [PHP testing environment](#php-testing-environment)
+- [Build & distribution](#build--distribution)
+- [Continuous integration](#continuous-integration)
+- [Validation and release readiness](#validation-and-release-readiness)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [Credits and license](#credits-and-license)
 
-1. **Setup:** Clone the repository and run `composer install` and `npm ci` in the root directory to install PHP and Node.js dependencies.
-2. **Asset Compilation:** Use the Gulp tasks defined in `tasks/` to compile SASS stylesheets, process JavaScript files, and optimize images from source directories (`src/`).
-3. **Production Build:** Run `composer build` to compile assets and create a local, installable distribution ZIP. Complete the release metadata and public source-code link before publishing a derived plugin.
+## Requirements and compatibility
+
+| Component | Requirement or scope |
+| --- | --- |
+| Plugin PHP runtime | PHP 8.1 or later (declared minimum). |
+| WordPress runtime | WordPress 6.1 or later (declared minimum). |
+| PHP development tools | PHP 8.3 or another compatible maintained version, Composer 2, required PHP extensions. |
+| PHP unit tests | CI covers PHP 8.2–8.5; Pest 2 or 4 depending on the host and dependency resolution. |
+| Node.js | 24.x (`>=24 <25`). |
+| npm | 11.x (`>=11 <12`). |
+| Local WordPress tests | Docker Engine or Docker Desktop, Linux containers, Compose v2 with `up --wait` support, network access. |
+| Database for disposable tests | MySQL 8.4, provided by Compose. |
+| Operating systems | Cross-platform builder; Windows validation and Linux CI have been reported successful. macOS execution has not been established. |
+
+The plugin runtime does not require Node.js, npm, Composer, Docker or development vendor packages on the WordPress host. It does require its packaged `composer.json` for the custom autoloader. The PHP and WordPress minimums are design targets, not claims that every combination of versions has passed integration testing. Use maintained runtime versions. No exact Node/npm patch versions are prescribed. See [Validation and release readiness](#validation-and-release-readiness) for the scope and limits of the validation matrix.
+
+## Getting started
+
+Obtain a local copy of the repository. Run the following commands from its root in a development environment, not a production site:
+
+```bash
+php --version
+composer --version
+node --version
+npm --version
+composer install
+npm ci
+npm run build
+```
+
+`npm ci` uses the committed `package-lock.json`. Composer resolves development dependencies when no local `composer.lock` is present. The Composer lockfile remains local by design; do not copy it across incompatible PHP platforms or add it to Git. If an existing local lock cannot satisfy the selected PHP version, review and deliberately resolve the dependencies for that environment rather than bypassing platform or security checks.
+
+For daily frontend development, use `npm run dev` (or `npm run watch`). For a disposable WordPress site, run `composer startplugin` after compiling assets. For a verified installable ZIP, run `composer build`. Quality checks are separate: `composer check` and `npm run lint` never need to succeed before an otherwise valid build can run.
+
+## Repository structure
+
+```text
+.
+├── .build/                 # Distribution builder, Docker launcher and packaging tests
+├── .github/                # CI and inactive WordPress.org deployment template
+├── .wordpress-org/         # Listing artwork placeholders
+├── admin/
+│   ├── assets/src/         # Admin Sass, JavaScript and images
+│   ├── assets/css/         # Compiled admin CSS and source map
+│   ├── assets/js/          # Compiled admin JS and source map
+│   ├── classes/            # PluginInit, Template and Admin classes
+│   └── templates/          # Admin PHP templates
+├── public/
+│   ├── assets/src/         # Public Sass, JavaScript and images
+│   ├── assets/css/         # Compiled public CSS and source map
+│   ├── assets/js/          # Compiled public JS and source map
+│   ├── classes/            # Front namespace classes
+│   └── templates/          # Public PHP templates
+├── lang/                   # Optional bundled translations
+├── tasks/                  # Gulp tasks, lint tooling and Node tests
+├── tests/                  # PHP unit, standalone and integration checks
+├── autoload.php            # Custom PSR-4 loader
+├── plugin-name.php         # Main plugin bootstrap and version authority
+├── uninstall.php           # Explicit uninstall extension point
+├── composer.json           # PHP namespace map and development commands
+├── config.json             # Asset source/destination configuration
+├── gulpfile.js             # Asset task orchestration
+├── package.json            # Node development commands and dependencies
+├── package-lock.json       # Tracked npm dependency lock
+├── .distignore             # Installable ZIP exclusions
+├── README.md               # Developer documentation
+└── readme.txt              # WordPress.org readme template
+```
+
+The image tasks create `admin/assets/images/` and `public/assets/images/` as needed. The distribution builder creates `.build/build_test/<slug>/` and `.build/<slug>.zip`; the Docker launcher uses a separate disposable snapshot. Generated CSS/JS are tracked in this template; review and commit the intended generated outputs with their source changes. Never edit generated assets directly.
+
+## Create a plugin from this boilerplate
+
+Choose a unique lowercase hyphenated plugin slug, a PHP namespace, an identifier prefix and a display name. Start from a separate working copy and repository; do not install multiple unrenamed copies of this template into one WordPress site. The example below uses `example-plugin` and `ExamplePlugin`.
+
+| Identity | Boilerplate | Example |
+| --- | --- | --- |
+| Main file, slug, text domain | `plugin-name.php`, `plugin-name` | `example-plugin.php`, `example-plugin` |
+| PHP root namespace | `BoilerplatePluginName` | `ExamplePlugin` |
+| Composer name | `boilerplate/plugin-boilerplate` | `your-vendor/example-plugin` |
+| Constants | `BOILERPLATE_DIR_PATH`, `BOILERPLATE_DIR_URL`, `BOILERPLATE_MAIN_FILE` | `EXAMPLE_PLUGIN_DIR_PATH`, `EXAMPLE_PLUGIN_DIR_URL`, `EXAMPLE_PLUGIN_MAIN_FILE` |
+| Autoload function | `boilerplate_autoload` | `example_plugin_autoload` |
+| JS localized object | `plugin_name_global_params` | `example_plugin_global_params` |
+| Nonce action | `boilerplate-nonce` | `example-plugin-nonce` |
+| Option names | `boilerplate_flush_rewrite`, `boilerplate_plugin_version` | `example_plugin_flush_rewrite`, `example_plugin_plugin_version` |
+| Custom filters | `boilerplate_enqueue_admin_assets`, `boilerplate_enqueue_public_assets`, `boilerplate_sanitize_output` | `example_plugin_enqueue_admin_assets`, `example_plugin_enqueue_public_assets`, `example_plugin_sanitize_output` |
+
+1. Rename the root plugin file. Complete the plugin header, author, description, URI, license, slug and text domain. Keep one root PHP file with a plugin header. Change `Version` there when needed; it is the version authority.
+2. Rename namespaces and every corresponding `use` statement, class reference, constant, loader function, nonce action, option and custom filter. Keep both PSR-4 entries in `composer.json`, with `ExamplePlugin\Admin\` mapped to `admin/classes/` and `ExamplePlugin\Front\` mapped to `public/classes/`. Do not replace the custom autoloader or merge the two scopes.
+3. Update `PluginInit`'s prefix and localized object, the `Template` text domain, both browser JavaScript sources, and the ESLint global declaration. Update `phpstan.neon`, the PHP test bootstrap, tests, fixture references and identity-specific assertions in the Node tests and Docker smoke checks. Review the test launcher translation fixture and any hard-coded names. Keep the generic test cases meaningful for the new plugin; do not delete failing assertions simply to pass CI.
+4. Update Composer and npm identity, support, author and repository metadata; update `package-lock.json` using `npm install --package-lock-only` after an intentional package identity change, review the diff, then run `npm ci`. Do not use a global search-and-replace on third-party packages, binaries or generated assets. Keep `config.json` paths and compiled bundle names unless there is a specific reason to change them.
+5. Replace the `readme.txt` template with the derived plugin's actual description, installation instructions, contributors, changelog, public source URL, and verified WordPress compatibility. Replace listing artwork in `.wordpress-org/` as appropriate and review `.github/FUNDING.yml`. Keep the publication template disabled until explicitly configured for an approved listing.
+6. Extend the existing classes and hooks with the actual business logic. Put Admin and Front classes in their respective PSR-4 directories. Implement activation, migrations, deactivation and uninstall behavior according to the plugin's needs; the boilerplate does not invent a data removal policy.
+7. Run `npm run build`, validate the identity and check for stale placeholders in the tracked source, run the quality/test commands and install the resulting distribution in a disposable site. Review all Git changes before committing. See the [validation checklist](#validation-and-release-readiness).
+
+The two example PSR-4 entries in the new plugin's JSON would be:
+
+```json
+{
+  "autoload": {
+    "psr-4": {
+      "ExamplePlugin\\Admin\\": "admin/classes/",
+      "ExamplePlugin\\Front\\": "public/classes/"
+    }
+  }
+}
+```
 
 ## Asset Pipeline
 
@@ -180,6 +294,7 @@ composer phpstan
 | `composer test:wordpress` | Run the same real WordPress smoke checks non-interactively, then clean up. |
 | `composer test:plugin-check` | Run real WordPress smoke checks and Plugin Check diagnostics, then clean up and return the command status. |
 | `composer build` | Compile assets and create a verified distribution ZIP; packaging remains separate from the testing environment. |
+| `composer test:distribution` | Run the Node-based distribution regression suite in temporary projects. |
 
 ### Local WordPress with Docker
 
@@ -261,7 +376,7 @@ composer test:distribution
 
 `composer build` compiles the assets through the installed Gulp CLI, synchronizes version metadata, collects the distribution files, writes and verifies a ZIP, and replaces the previous successful staging tree and archive. It never executes lint, autofix, Docker, dependency installation, Git commands, deployment or release publication. Compilation errors produce a nonzero exit status before an archive is published. `composer test:distribution` exercises the packaging implementation using temporary projects, including a simulated local compiler process; it requires Node.js but no Docker or frontend dependencies.
 
-All supported entrypoints use the same code and output paths:
+All supported distribution entrypoints use the same code and output paths:
 
 | Command | Purpose |
 | --- | --- |
@@ -319,7 +434,7 @@ The active `.github/workflows/code-quality.yml` workflow runs on branch pushes (
 | Build and distribution | Node 24.x, npm 11.x, PHP 8.3 | `composer build`, distribution regression suite, repeated-build SHA-256 check and artifact upload. |
 | WordPress and Plugin Check | Current official WordPress and WP-CLI images for PHP 8.2–8.5, MySQL 8.4 | Asset compilation and `composer test:plugin-check`, including the real smoke checks and isolated cleanup. |
 
-The foundation matrix includes PHP 8.1 as the declared runtime floor, without installing Pest or other development packages there. The development matrix is separate from runtime support. The WordPress matrix uses the existing disposable Docker launcher, and the smoke output records the actual WordPress and PHP versions. Floating container tags test the WordPress versions supplied by those images, not every historical release. In particular, the current Plugin Check requires WordPress 6.3 or later; this CI matrix does not establish a real WordPress 6.1 integration result. The declared minimum is unchanged and needs its own compatibility validation. The CI matrix describes intended checks, not a compatibility claim before successful runs. Linux CI does not replace local Windows or macOS validation.
+The foundation matrix includes PHP 8.1 as the declared runtime floor, without installing Pest or other development packages there. The development matrix is separate from runtime support. The WordPress matrix uses the existing disposable Docker launcher, and the smoke output records the actual WordPress and PHP versions. Floating container tags test the WordPress versions supplied by those images, not every historical release. In particular, the current Plugin Check requires WordPress 6.3 or later; this CI matrix does not establish a real WordPress 6.1 integration result. The declared minimum is unchanged and needs its own compatibility validation. The configured CI matrix has been reported successful, including PHP 8.5 after allowing Pest 4. A successful run records the checks for that commit and the resolved environment, not every possible dependency or WordPress version. Linux CI does not replace local Windows or macOS validation.
 
 ### Dependency policy
 
@@ -338,3 +453,83 @@ A lint or audit failure does not prevent other quality checks after a successful
 Do not enable it for the generic boilerplate. For a derived plugin with an approved WordPress.org listing, reviewed metadata, readable public source, valid distribution and explicit publication authorization, configure a protected `wordpress-org-publication` GitHub environment with required reviewers, restricted release tags and environment-scoped `SVN_USERNAME` / `SVN_PASSWORD` secrets. Set `WPORG_PLUGIN_SLUG` to the approved plugin slug. Confirm successful CI for the exact commit to publish and review the template and current 10up action before enabling it. Only then rename the template to `.yml`, commit the authorized configuration, and manually dispatch against an existing matching `vX.Y.Z` release tag with publication confirmation. Manual dispatch requires the workflow on the default branch; the selected ref must contain the enabled workflow. The template rejects a generic or mismatched slug, requires a matching tag/version, runs the verified builder, and passes its staging directory to 10up via `BUILD_DIR`. It explicitly disables 10up's independent ZIP generation, and uses the listing assets from `.wordpress-org/`. For a plugin with runtime Composer dependencies, adapt the build step to the documented production-vendor policy before activation. The template does not create a tag or a GitHub release. Environment protections must be configured in GitHub; naming an environment in YAML does not create reviewer protection. Never treat the CI artifact upload as permission to publish.
 
 References: [GitHub workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [checkout](https://github.com/actions/checkout), [setup-node](https://github.com/actions/setup-node), [setup-php](https://github.com/shivammathur/setup-php), [upload-artifact](https://github.com/actions/upload-artifact), [official WordPress images](https://github.com/docker-library/docs/blob/master/wordpress/README.md), [Plugin Check](https://wordpress.org/plugins/plugin-check/) and [10up WordPress.org deployment](https://github.com/10up/action-wordpress-plugin-deploy).
+
+
+## Validation and release readiness
+
+### Compatibility evidence
+
+| Validation layer | Coverage and limitations |
+| --- | --- |
+| Standalone PHP checks | CI PHP 8.1–8.5; WordPress API doubles and simulated environment commands, not a real WordPress installation. |
+| PHP unit and static checks | CI Pest on PHP 8.2–8.5; PHPCS/PHPStan on PHP 8.3. Composer resolution is platform-dependent. |
+| Frontend tooling | Linux CI with Node 24/npm 11, locked npm packages, actual Sass/JS/image tests, watch recovery and lint diagnostics. |
+| Real WordPress | CI on the official PHP 8.2–8.5 WordPress/CLI image pairs; exact WordPress versions are reported in smoke logs. This is not an explicit historical WordPress version matrix. |
+| Distribution | Windows build and PowerShell wrapper, installation from the ZIP and repeat-build checksum have been reported successful; Linux CI also exercises the builder and artifact. |
+| Additional platforms and minimum versions | Native macOS execution and real WordPress 6.1 integration (including PHP 8.1) have not been established by these checks. |
+
+For exact compatibility evidence, record the tested commit, run URL, WordPress/PHP versions from each smoke log, Node/npm versions and the distribution SHA-256. Preserve the configured PHP 8.1 and WordPress 6.1 minimums; verify the actual minimum combination in a separate disposable WordPress installation before making a release compatibility claim. The normal Docker launcher always activates the current Plugin Check, which requires WordPress 6.3 or later. It therefore cannot provide the WordPress 6.1 test simply by changing the image tag. Use a separate isolated historical test site without current Plugin Check for that purpose, install the ZIP and exercise activation, translation, both asset scopes, template rendering, nonce/capability checks and deactivation. Run Plugin Check separately on a supported WordPress version. Do not use historical runtime versions on a public site just to verify a compatibility floor.
+
+The generic `readme.txt` retains `Tested up to: 7.1` as an inherited **template value**, not a verified compatibility statement. Replace or confirm it from actual WordPress integration results before treating the metadata as release-ready. Plugin Check expects a valid `Tested up to` header; deleting the header or substituting a non-version placeholder can fail its checks. Do not infer a WordPress version from a PHP-tagged Docker image or a green check alone. Follow the [WordPress readme specification](https://developer.wordpress.org/plugins/wordpress-org/how-your-readme-txt-works/) and review the [Plugin Check requirements](https://wordpress.org/plugins/plugin-check/).
+
+### Local regression checklist
+
+Run the commands independently so a failed quality check does not prevent the build or conceal subsequent checks. Resolve failures before accepting a final release candidate.
+
+```bash
+composer validate --no-check-publish
+composer install
+composer audit
+composer test:foundation
+composer test:environment
+composer test
+composer check
+npm ci
+npm audit
+npm run lint
+npm run test:build
+npm run test:assets
+npm run test:watch
+npm run test:lint-policy
+npm run test:lint
+composer test:distribution
+composer build
+composer test:plugin-check
+```
+
+For the real WordPress checks, start Docker and ensure Compose is available. Use `composer test:wordpress` when you need to repeat the smoke checks separately (it still installs Plugin Check). `composer startplugin` additionally enables interactive inspection. On Windows, use `powershell -File .build/build.ps1` from the same checkout to verify the legacy wrapper; on Linux/macOS, use `bash .build/build.sh` if available. All entrypoints use the same builder.
+
+Before accepting a distribution:
+
+- Confirm the PHP header version, `package.json`, both npm lockfile version fields and `readme.txt` stable tag agree.
+- Build twice from identical inputs and compare SHA-256 on the same environment. Use `sha256sum .build/plugin-name.zip` on Bash or `Get-FileHash .build/plugin-name.zip -Algorithm SHA256` in PowerShell. Across different operating systems or compression implementations, compare extracted file contents when appropriate; byte-for-byte equivalence is not assumed across platforms.
+- Inspect the ZIP for a single slug directory, `composer.json`, PHP runtime files, translations and compiled assets. Confirm the absence of development dependencies, source assets, test files and secrets. Do not install the repository source ZIP as the distribution artifact.
+- Install and activate the actual distribution ZIP in an isolated WordPress site. Exercise runtime behavior and Plugin Check where supported. Record exact WordPress versions and update the derived readme from evidence.
+- Review the CI run for the exact candidate commit, including independent build, quality, all matrix jobs and the downloadable `plugin-distribution` artifact. Compare its checksum with `SHA256SUMS`.
+- Review `git status` and the diff for unintended source modifications, generated files, dependency changes or credentials. Preserve the tracked npm lockfile, local Composer lockfile policy and inactive publication workflow.
+
+A successful build or CI run does not create a release, approve publication or replace a review of the derived plugin's functionality and metadata. Complete the [WordPress.org submission guidance](https://developer.wordpress.org/plugins/wordpress-org/planning-submitting-and-maintaining-plugins/) before any authorized publication.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| `npm ci` rejects the lockfile | Check Node/npm requirements and manifest/lock consistency. For intentional dependency changes, use `npm install`, review and commit the resulting lockfile. |
+| Composer cannot resolve Pest or PHPUnit | Check the PHP CLI used by Composer, the local lockfile and the security advisory. The manifest permits Pest 2 and 4. Resolve for a supported development platform; do not ignore platform requirements or disable security blocking. |
+| PHP class is not found without `vendor/` | Check both PSR-4 entries, exact class/file case, bootstrap constants and the packaged `composer.json`. Third-party runtime packages need their own production Composer autoloader. |
+| CSS or JS is stale | Check the entrypoints, `config.json`, generated files and `SCRIPT_DEBUG`; run the relevant build. Restart watch after changing configuration. |
+| Lint fails or reports unused starter variables | Run the affected lint command for diagnostics; use explicit fix commands only when wanted. Lint is not a compiler gate. |
+| Docker fails to start or clean up | See [Troubleshooting and cleanup](#troubleshooting-and-cleanup); use the session-specific recovery command, never global pruning. |
+| Distribution is missing or unchanged | Inspect compiler and distribution errors, check for an active build lock, and verify the expected `.build/<slug>.zip`. An older valid ZIP can remain after a failed build. |
+| WordPress.org deployment is not listed in Actions | Expected: the `.disabled` suffix is deliberate. Do not enable the workflow just to test CI. |
+| CI is green but a local check fails | Compare actual runtimes, lockfiles, source bytes and platform-specific conditions. Reproduce the relevant individual command. |
+
+## Contributing
+
+Keep changes focused and compatible with the existing Admin/Front architecture. Use English for source code, comments and public documentation. Follow `.editorconfig`, WordPress Coding Standards and the existing JavaScript/SCSS configuration. Add regression tests for behavior changes and update the affected documentation. Do not couple lint or autofix to compilation, introduce a second packager, change runtime requirements or update dependencies without a concrete reason. Review diffs and run the relevant validation commands before opening a pull request. Keep credentials, local Composer lockfiles, development vendor packages, temporary ZIPs and caches out of Git. Publication configuration requires separate review and authorization.
+
+## Credits and license
+
+Repository maintainer: [angelorocha](https://github.com/angelorocha), as identified by the repository funding configuration. The WordPress.org contributor identifier in the generic readme is `angelorocha`; derived plugins should credit their actual contributors.
+
+This project is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See [LICENSE](LICENSE) for the full license. WordPress, Composer, Gulp and other development tools retain their respective licenses. Review the licenses of any dependencies and artwork added to a derived plugin.
