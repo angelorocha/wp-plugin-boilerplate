@@ -37,7 +37,8 @@
 		],
 		"test:environment": "@php tests/environment-check.php",
 		"test:wordpress": "@php .build/build.php test:wordpress",
-		"test:plugin-check": "@php .build/build.php test:plugin-check"
+		"test:plugin-check": "@php .build/build.php test:plugin-check",
+		"test:distribution": "node --test .build/tests/distribution.test.js"
 	},
 	"config": {
 		"allow-plugins": {

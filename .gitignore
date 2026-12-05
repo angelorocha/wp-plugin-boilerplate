@@ -11,3 +11,6 @@ phpcs.xml
 
 .phpunit.cache/
 .build/test-runs/
+
+.build/distribution-*/
+.build/distribution.lock/

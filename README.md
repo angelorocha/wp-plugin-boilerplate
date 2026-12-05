@@ -13,7 +13,7 @@ To ensure code quality and adherence to WordPress standards, the project include
 
 1. **Setup:** Clone the repository and run `composer install` and `npm ci` in the root directory to install PHP and Node.js dependencies.
 2. **Asset Compilation:** Use the Gulp tasks defined in `tasks/` to compile SASS stylesheets, process JavaScript files, and optimize images from source directories (`src/`).
-3. **Production Build:** Run the build script located at `.build/build.sh` (or `.build/build.ps1` on Windows) to package a clean, production-ready release omitting development assets, test files, and source code.
+3. **Production Build:** Run `composer build` to compile assets and create a local, installable distribution ZIP. Complete the release metadata and public source-code link before publishing a derived plugin.
 
 ## Asset Pipeline
 
@@ -28,7 +28,7 @@ The build tools require Node.js 24.x and npm 11.x, without pinning minor or patc
 | `npm run build:css` / `npm run build:js` / `npm run build:images` | Build one asset type in both scopes. |
 | `npm run clean` | Remove known CSS/JS bundles, source maps and unchanged, tracked image outputs. |
 | `npm run rebuild` | Explicitly clean generated assets and then build. |
-| `npm run version:sync` | Synchronize npm versions from the plugin header. |
+| `npm run version:sync` | Synchronize npm versions and the readme stable tag from the plugin header. |
 | `npm run test:build` | Run dependency-independent pipeline unit tests. |
 | `npm run test:assets` | Test real Sass, JavaScript and image processing. |
 | `npm run test:watch` | Test recovery from real compiler errors in an isolated temporary project. |
@@ -179,7 +179,7 @@ composer phpstan
 | `composer startplugin` | Create a disposable WordPress site, activate the plugin and Plugin Check, run smoke checks and follow logs until interrupted. |
 | `composer test:wordpress` | Run the same real WordPress smoke checks non-interactively, then clean up. |
 | `composer test:plugin-check` | Run real WordPress smoke checks and Plugin Check diagnostics, then clean up and return the command status. |
-| `composer build` | Invoke the existing distribution script; packaging remains separate from the testing environment. |
+| `composer build` | Compile assets and create a verified distribution ZIP; packaging remains separate from the testing environment. |
 
 ### Local WordPress with Docker
 
@@ -245,3 +245,61 @@ Plugin Check uses its documented CLI bootstrap (`--require` pointing to `plugin-
 - A normal Ctrl+C requests cleanup and may return exit status 130. If the process is forcibly killed, signal handling is unavailable, or Docker cleanup fails, copy the session-specific recovery command printed at startup. It includes the random Compose project name and exact session configuration. After successful manual `down --volumes --remove-orphans`, delete only that session's directory. Do not run `docker system prune` or remove another project's containers/volumes. No global Docker cleanup is performed by this launcher.
 
 The official [WordPress container images](https://hub.docker.com/_/wordpress), [MySQL images](https://hub.docker.com/_/mysql), [Docker Compose startup reference](https://docs.docker.com/reference/cli/docker/compose/up/), [Plugin Check CLI documentation](https://github.com/WordPress/plugin-check/blob/trunk/docs/CLI.md) and [PHPStan WordPress extension](https://github.com/szepeviktor/phpstan-wordpress) describe the underlying tools. Unit tests, dependency-free checks and actual WordPress integration are distinct validation layers; run them all before asserting compatibility.
+
+
+## Build & Distribution
+
+The local distribution builder is shared by Windows, Linux and macOS. It uses the project's Node.js 24.x runtime, the existing Gulp installation and Node standard-library ZIP primitives. No global `zip`, `rsync`, Bash, PowerShell or additional PHP extension is needed for `composer build`. The legacy Bash and PowerShell entrypoints are still available and delegate to exactly the same builder.
+
+### Commands
+
+```bash
+npm ci
+composer build
+composer test:distribution
+```
+
+`composer build` compiles the assets through the installed Gulp CLI, synchronizes version metadata, collects the distribution files, writes and verifies a ZIP, and replaces the previous successful staging tree and archive. It never executes lint, autofix, Docker, dependency installation, Git commands, deployment or release publication. Compilation errors produce a nonzero exit status before an archive is published. `composer test:distribution` exercises the packaging implementation using temporary projects, including a simulated local compiler process; it requires Node.js but no Docker or frontend dependencies.
+
+All supported entrypoints use the same code and output paths:
+
+| Command | Purpose |
+| --- | --- |
+| `composer build` | Preferred cross-platform command. |
+| `node .build/distribution.js` | Direct equivalent without Composer. |
+| `bash .build/build.sh` | Legacy Unix entrypoint. |
+| `powershell -File .build/build.ps1` | Legacy Windows entrypoint; use `pwsh` if appropriate. |
+
+The plugin slug comes from the single root PHP file with a WordPress plugin header, not from the checkout directory. With `plugin-name.php`, the generated files are:
+
+```text
+.build/
+├── build_test/
+│   └── plugin-name/
+│       ├── plugin-name.php
+│       ├── composer.json
+│       └── ...
+└── plugin-name.zip
+```
+
+The ZIP has one top-level plugin directory and contains regular files only. Its staging tree contains the same bytes as the archived files. A successful build prints the version, file count and SHA-256 checksum. Entries are sorted, use fixed ZIP timestamps and regular-file permissions, and use DEFLATE where beneficial. Identical input bytes and equivalent compression implementations produce identical archives; line-ending conversions, source-map changes or different compression implementations can change bytes. Classic ZIP is limited to fewer than 65,535 files and this in-memory builder limits total input to 256 MiB; larger projects must adapt the packaging mechanism rather than silently generate a partial archive.
+
+The archive is reopened and checked against the expected names, sizes, CRC-32 values and original bytes. Compilation, validation or packaging failure leaves an earlier successful archive untouched. Replacing the archive and staging directory uses rollback on ordinary errors. Do not run a watcher or modify the checkout during packaging. A lock prevents concurrent distribution builds. If a process was forcibly terminated, inspect `.build/distribution.lock/` and `.build/distribution-*/` and confirm that no builder is active before manually clearing a stale lock; retain any recovery backups until the earlier artifact is restored. Do not use a global cleanup command.
+
+### Distribution policy
+
+The ZIP for the repository and the installable ZIP are different artifacts. The repository retains readable frontend source, build tooling, tests, GitHub workflows, documentation and the NPM lockfile. The installable ZIP retains the runtime PHP classes and templates, plugin bootstrap, `autoload.php`, `composer.json` (required by the existing autoloader), `LICENSE`, `readme.txt`, translations, compiled CSS/JavaScript, source maps and generated images. WordPress.org listing assets in `.wordpress-org/` belong to the listing, not the installable ZIP.
+
+`.distignore` controls development exclusions. The builder accepts blank lines, comments beginning with `#`, literal path or basename rules, and `*`/`?` wildcards within a path component. Paths use forward slashes, optional leading/trailing slashes and case-insensitive matching; a slashless unanchored rule matches basenames at any depth, and a slash-containing rule is relative to the project root. Negation, bracket expressions, `**` and path traversal are rejected rather than interpreted differently across platforms. The configured source origins and safety exclusions (such as `.build`, `.git`, `node_modules`, `.env*` matching `.env` or `.env.*`, and temporary archives) are additionally excluded. Review project-specific runtime files and secrets before distributing any derived plugin. Included symbolic links and junctions are rejected.
+
+Frontend source directories and developer tools are intentionally excluded from the installable ZIP. Before any WordPress.org submission of a derived plugin, replace the development placeholder in `readme.txt` with the actual maintained public development repository URL, including access to the exact release's readable source and build tools/instructions. Source maps are helpful for debugging but do not replace that public access requirement. See [WordPress.org Detailed Plugin Guidelines, guideline 4](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/#4-code-must-be-mostly-human-readable). This generic boilerplate has placeholder metadata and is not a ready-to-publish plugin; a locally verified ZIP is not WordPress.org approval.
+
+### Composer runtime packages
+
+The generic boilerplate has no runtime Composer libraries: only `php` is required, so `vendor/` is excluded even when development dependencies are installed. The existing `composer.lock` policy is unchanged (local and ignored by Git); the NPM lockfile remains versioned. The distribution builder never resolves or updates dependencies.
+
+If a derived plugin introduces runtime Composer packages, explicitly load the production `vendor/autoload.php` in the plugin bootstrap as needed, and prepare a clean production-only vendor directory in a separate working copy. Run `composer validate`, `composer install --no-dev --prefer-dist --no-interaction` and check the platform requirements before packaging. Set `WPBB_BUILD_INCLUDE_VENDOR=1` only for that derived plugin, then run `composer build`. On PowerShell use `$env:WPBB_BUILD_INCLUDE_VENDOR = '1'`; on Bash use `WPBB_BUILD_INCLUDE_VENDOR=1 composer build`. The builder requires actual runtime requirements, `composer.lock`, `vendor/autoload.php`, and installed Composer metadata with `dev: false` and production package names/versions matching the lockfile. This is a metadata guard, not a replacement for a clean production install, auditing or runtime testing. Do not include stale files in vendor. No development vendor is bundled by default. Future WordPress.org deployment must explicitly follow this same policy; the CI/deployment workflow is not changed by the local builder.
+
+### Version synchronization
+
+Change the plugin header `Version` to the intended release version. `npm run version:sync` and the asset/distribution build synchronize `package.json`, the root and top-level versions in `package-lock.json` when present, and the single `Stable tag` in `readme.txt` when present. Distribution requires the lockfile and readme and verifies that their versions match the plugin header. When already synchronized, the files are not rewritten. Dependency ranges and resolutions, Composer lockfile, WordPress compatibility declarations and historical changelog entries are not modified. Update the actual changelog and public release metadata deliberately; do not invent a compatibility claim or publish solely because a ZIP was built.

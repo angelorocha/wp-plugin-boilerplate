@@ -17,9 +17,10 @@ if ( 'build' !== $action ) {
 	exit( 1 );
 }
 
-// The distribution scripts remain unchanged until the distribution delivery.
-$command = PHP_OS_FAMILY === 'Windows'
-	? 'powershell -ExecutionPolicy Bypass -File ' . escapeshellarg( __DIR__ . '/build.ps1' )
-	: 'bash ' . escapeshellarg( __DIR__ . '/build.sh' );
-system( $command, $status );
-exit( $status );
+// One distribution implementation for every supported operating system.
+$process = proc_open( [ 'node', __DIR__ . '/distribution.js' ], [ 0 => STDIN, 1 => STDOUT, 2 => STDERR ], $pipes, dirname( __DIR__ ), null, [ 'bypass_shell' => true ] );
+if ( ! is_resource( $process ) ) {
+	fwrite( STDERR, "Cannot start the Node.js distribution builder.\n" );
+	exit( 1 );
+}
+exit( proc_close( $process ) );

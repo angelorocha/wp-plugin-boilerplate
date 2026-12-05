@@ -28,6 +28,10 @@ Answer to question 1.
 
 1. Description of screenshot 1 (screenshot-1.png).
 
+== Development ==
+
+Before publishing a plugin based on this boilerplate, replace this section with the actual public development repository URL, including the readable source code and build instructions for this release.
+
 == Changelog ==
 
 = 1.0.0 =
