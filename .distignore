@@ -20,3 +20,5 @@ gulpfile.js
 README.md
 vendor
 *.log
+eslint.config.js
+stylelint.config.js

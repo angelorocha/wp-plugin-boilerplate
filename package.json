@@ -18,7 +18,16 @@
     "rebuild": "gulp rebuild",
     "version:sync": "gulp sync-version",
     "test:assets": "node --test tasks/tests/assets.test.js",
-    "test:watch": "node --test tasks/tests/watch.test.js"
+    "test:watch": "node --test tasks/tests/watch.test.js",
+    "lint": "node tasks/lint.js all",
+    "lint:js": "node tasks/lint.js js",
+    "lint:css": "node tasks/lint.js css",
+    "lint:fix": "node tasks/lint.js all --fix",
+    "lint:js:fix": "node tasks/lint.js js --fix",
+    "lint:css:fix": "node tasks/lint.js css --fix",
+    "check": "node tasks/lint.js all",
+    "test:lint-policy": "node --test tasks/tests/lint-policy.test.js",
+    "test:lint": "node --test tasks/tests/lint.test.js"
   },
   "repository": {
     "type": "git",
@@ -41,9 +50,14 @@
     "url": ""
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "gulp": "^5.0.1",
     "sass-embedded": "^1.93.0",
     "sharp": "^0.35.6",
+    "stylelint": "^17.0.0",
+    "stylelint-config-recommended-scss": "^17.0.1",
     "svgo": "^4.0.0",
     "terser": "^5.44.0"
   },
