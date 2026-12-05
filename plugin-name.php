@@ -14,7 +14,9 @@
  * Author URI: @TODO
  * License: GNU General Public License v3 or later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
- * Text Domain: plugin-text-domain
+ * Requires at least: 6.1
+ * Requires PHP: 8.1
+ * Text Domain: plugin-name
  * Domain Path: /lang
  * GitHub Plugin URI: @TODO
  */
@@ -24,8 +26,7 @@ namespace BoilerplatePluginName;
 use BoilerplatePluginName\Admin\PluginInit;
 
 /** Prevent direct access */
-if ( ! function_exists( 'add_action' ) ) {
-	header( 'HTTP/1.0 401 Unauthorized' );
+if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
@@ -51,5 +52,5 @@ add_action( 'plugins_loaded', [ PluginInit::class, 'get_instance' ] );
 /** Plugin activate action */
 register_activation_hook( __FILE__, [ PluginInit::class, 'plugin_activate_action' ] );
 
-/** Plugin uninstall action */
+/** Plugin deactivate action */
 register_deactivation_hook( __FILE__, [ PluginInit::class, 'plugin_deactivate_action' ] );

@@ -24,6 +24,7 @@ export default [
 				$: 'readonly',
 				jQuery: 'readonly',
 				global_params: 'readonly',
+				plugin_name_global_params: 'readonly',
 				wp: 'readonly',
 				ajaxurl: 'readonly',
 				wpApiSettings: 'readonly',

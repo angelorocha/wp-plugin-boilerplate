@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <ruleset name="Boilerplate Code Standards">
     <description>Wordpress rules.</description>
-    <config name="testVersion" value="8.0-"/>
+    <config name="testVersion" value="8.1-"/>
     <arg name="basepath" value="."/>
     <arg value="p"/>
     <arg value="s"/>
@@ -14,6 +14,7 @@
     <file>public/classes/</file>
     <file>public/templates/</file>
     <file>plugin-name.php</file>
+    <file>autoload.php</file>
 
     <!-- Dir to ignore -->
     <exclude-pattern>.build/</exclude-pattern>

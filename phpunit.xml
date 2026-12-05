@@ -1,18 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-		 xsi:noNamespaceSchemaLocation="./vendor/phpunit/phpunit/phpunit.xsd"
-		 bootstrap="./autoload.php"
-		 colors="true"
->
-	<testsuites>
-		<testsuite name="Test Suite">
-			<directory suffix="Test.php">./tests</directory>
-		</testsuite>
-	</testsuites>
-	<coverage processUncoveredFiles="true">
-		<include>
-			<directory suffix=".php">./app</directory>
-			<directory suffix=".php">./src</directory>
-		</include>
-	</coverage>
+         xsi:noNamespaceSchemaLocation="./vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache">
+    <testsuites>
+        <testsuite name="Unit">
+            <directory suffix="Test.php">tests/Unit</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory suffix=".php">admin/classes</directory>
+            <directory suffix=".php">public/classes</directory>
+            <file>autoload.php</file>
+        </include>
+        <exclude>
+            <file>admin/classes/index.php</file>
+            <file>public/classes/index.php</file>
+        </exclude>
+    </source>
 </phpunit>

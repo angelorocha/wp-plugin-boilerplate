@@ -77,8 +77,171 @@ ESLint 10 and Stylelint 17 are optional development diagnostics, not compilation
 
 ### Source scope and conventions
 
-Lint discovers `.js` and `.scss` recursively in the Admin and Public origins declared in `config.json`, including Sass partials. It excludes minified JavaScript sources, generated output directories and unrelated files; symlinked source roots and overlapping output paths are rejected. Browser JavaScript is parsed as classic scripts, with modern syntax, browser and jQuery globals and common WordPress globals (`global_params`, `wp`, `ajaxurl`, and others). Declare additional localized script objects in `eslint.config.js` or with file-level ESLint global declarations when deriving a plugin. Unused variables and `prefer-const` are warnings rather than errors. The starter JavaScript may report an unused-variable warning until its placeholder is used. The default commands analyze frontend sources only; the ESLint configuration also supports inspecting ESM tooling directly in an editor or through the local ESLint CLI.
+Lint discovers `.js` and `.scss` recursively in the Admin and Public origins declared in `config.json`, including Sass partials. It excludes minified JavaScript sources, generated output directories and unrelated files; symlinked source roots and overlapping output paths are rejected. Browser JavaScript is parsed as classic scripts, with modern syntax, browser and jQuery globals and common WordPress globals (`plugin_name_global_params`, `wp`, `ajaxurl`, and others; `global_params` remains recognized for legacy code). Declare additional localized script objects in `eslint.config.js` or with file-level ESLint global declarations when deriving a plugin. Unused variables and `prefer-const` are warnings rather than errors. The starter JavaScript may report an unused-variable warning until its placeholder is used. The default commands analyze frontend sources only; the ESLint configuration also supports inspecting ESM tooling directly in an editor or through the local ESLint CLI.
 
 Stylelint uses the recommended SCSS configuration rather than enforcing an opinionated formatting standard. Consecutive duplicate declarations with different values remain available for browser fallbacks. Existing `.editorconfig` settings remain the formatting authority for tabs, indentation, LF and UTF-8. Configure editor formatting through EditorConfig, not by introducing a mandatory formatter. Review lint exceptions in the local configuration when a derived plugin uses additional syntax or conventions.
 
 When adding or updating development dependencies, run `npm install` to synchronize `package-lock.json`, review the dependency changes and commit the lockfile. After that, use `npm ci` for reproducible installations. Never use `npm audit fix --force` without reviewing the proposed dependency changes and validating the build.
+
+## PHP Foundation
+
+The plugin runtime targets PHP 8.1 or later and WordPress 6.1 or later. These are compatibility targets, not a recommendation to run an unsupported PHP release. Use a maintained PHP version for development and production. The plugin header, WordPress.org readme and Composer PHP requirement use the same minimum. Development dependencies have their own platform requirements.
+
+### Namespaces and autoloading
+
+The Composer PSR-4 mapping remains the authoritative definition of the two namespaces:
+
+```json
+{
+  "autoload": {
+    "psr-4": {
+      "BoilerplatePluginName\\Admin\\": "admin/classes/",
+      "BoilerplatePluginName\\Front\\": "public/classes/"
+    }
+  }
+}
+```
+
+The custom `boilerplate_autoload()` reads the packaged `composer.json` from the requested local plugin directory. It registers one loader per canonical directory, checks the most specific namespace first, supports multiple relative class directories and stops at the first matching readable file. It rejects invalid class names and class paths escaping their configured local directories. No WordPress Filesystem initialization or Composer `vendor/` is required for these plugin classes. Keep `composer.json` in the production package. If a derived plugin requires third-party runtime Composer packages, its developer must explicitly load the Composer autoloader and include the required production dependencies in the distribution.
+
+### Initialization, translations and assets
+
+`PluginInit::get_instance()` remains the singleton entry point registered on `plugins_loaded`. It registers translations on `init` using the plugin's root `lang/` directory. The template uses `plugin-name` as the text domain and slug placeholder consistently; replace these when deriving a plugin. WordPress.org translations are managed by WordPress; the local directory supports bundled translations when appropriate.
+
+The existing Admin/Public asset handles, filenames, jQuery dependency and footer loading are preserved. Missing files are not enqueued. Asset versions follow the `Version` header in the main plugin file. If `SCRIPT_DEBUG` is enabled, each existing asset uses its file modification time instead for development cache busting. `assets_exists()` accepts safe relative names within the relevant CSS/JS directory.
+
+The default behavior still loads assets across the selected Admin or Public scope. To limit loading, use the optional filters in the derived plugin:
+
+```php
+add_filter( 'boilerplate_enqueue_admin_assets', static function ( bool $enabled, string $hook_suffix ): bool {
+	return $enabled && 'settings_page_plugin-name' === $hook_suffix;
+}, 10, 2 );
+
+add_filter( 'boilerplate_enqueue_public_assets', static function ( bool $enabled ): bool {
+	return $enabled && is_page( 'example' );
+} );
+```
+
+Localized script data is available as `plugin_name_global_params` rather than the generic `global_params` object. The `ajax_url`, `home_url` and `nonce` keys are unchanged; the nonce is prepared at enqueue time. When deriving a plugin, use a unique JavaScript identifier and update the PHP object name, both JavaScript entrypoints and the ESLint globals declaration consistently. Do not keep a shared legacy global alias. Run `npm run build` after renaming.
+
+`PluginInit::ajax_check_referer()` preserves the existing nonce action and field. Administrative requests must also have `manage_options`; public requests still validate the nonce. A nonce is not a substitute for authorization, so derived actions must enforce the capabilities and ownership checks appropriate to their functionality. Activation continues to schedule a one-time admin rewrite flush and records the initial installed version. The rewrite flush runs at `init` priority 99. Deactivation and migration methods remain extension points; update the stored version only after successful migrations.
+
+### Rendering templates
+
+The existing template interface and `boilerplate_sanitize_output` filter remain available:
+
+```php
+use BoilerplatePluginName\Admin\Template;
+
+Template::render( [
+	'template' => 'components/example.php',
+	'args'     => [ 'title' => 'Example' ],
+], false );
+```
+
+The second argument selects `admin/templates/` when true and `public/templates/` otherwise. Template paths must be relative, end in `.php` and resolve to readable files in the selected template directory. Absolute paths, traversal segments, stream wrappers and escaping symlinks are rejected; missing or invalid templates display the translated fallback. Keep template directories as regular directories inside the plugin. Template arguments remain available as `$template['args']`. Escape dynamic values within templates according to their output context. Output is filtered with WordPress KSES and the existing allowlist extension hook; semantic HTML, common ARIA attributes, `data-*` attributes and additional form controls are supported. Inline event handlers such as `onchange` are not allowed by default; register JavaScript listeners instead. Only trusted plugin code should extend the allowlist or execute as a PHP template.
+
+### Foundation smoke checks
+
+```bash
+php tests/foundation-check.php
+# Equivalent Composer command:
+composer test:foundation
+```
+
+These checks require only PHP CLI; they exercise the actual plugin classes with small WordPress API doubles and temporary fixtures. They validate the namespace mapping, bootstrap hooks, class resolution, template containment, the KSES allowlist contract, asset loading/versioning, nonce calls and activation behavior. Symlink-specific assertions are skipped when the host does not permit symlink creation. They do not replace real WordPress integration, Plugin Check, PHPStan or PHPCS. Use the disposable WordPress environment below to verify actual rendering, translations, enqueues and activation. The foundation checks do not modify the real plugin assets or database.
+
+## PHP Testing Environment
+
+The test environment is independent of frontend compilation and production distribution. The plugin runtime still supports PHP 8.1+ and WordPress 6.1+ as compatibility targets. Development tools can have higher requirements: use PHP 8.3 or another maintained compatible version, Composer 2, and the extensions required by the selected development packages (including DOM/XML, mbstring and tokenizer). Pest 2 uses PHPUnit 10; recent Pest 2 releases require PHP 8.2 or later. The existing Composer dependency ranges are retained. Composer resolves packages for the host PHP platform; `composer.lock` retains the existing unversioned policy. Do not bypass security advisories or platform requirements if dependency resolution fails. For coverage, enable Xdebug in coverage mode or PCOV. PHPStan analyzes against PHP 8.1 using the WordPress extension and a small constants-only bootstrap; it does not load a real WordPress site or run plugin initialization hooks.
+
+```bash
+composer validate --no-check-publish
+composer install
+composer audit
+composer test:foundation
+composer test:environment
+composer test
+composer phpcs
+composer phpstan
+```
+
+| Command | Purpose |
+| --- | --- |
+| `composer test` | Run the Pest unit suite with Brain Monkey and the actual PHP classes. No database required. |
+| `composer test:foundation` | Run dependency-free foundation checks with WordPress API doubles. |
+| `composer test:environment` | Run dependency-free process, snapshot and launcher checks; Compose commands are simulated. |
+| `composer test:coverage` | Run Pest with coverage for the Admin/Public classes and custom autoloader. Requires Xdebug or PCOV. |
+| `composer phpcs` | Report WordPress Coding Standards diagnostics without modifying source files. |
+| `composer phpcbf` | Explicitly apply supported PHP coding-standard fixes. Review the diff before committing. |
+| `composer phpstan` | Run static analysis with WordPress stubs. |
+| `composer check` | Run PHPCS followed by PHPStan, stopping on the first failure. Unlike the previous implementation, it never invokes PHPCBF. |
+| `composer startplugin` | Create a disposable WordPress site, activate the plugin and Plugin Check, run smoke checks and follow logs until interrupted. |
+| `composer test:wordpress` | Run the same real WordPress smoke checks non-interactively, then clean up. |
+| `composer test:plugin-check` | Run real WordPress smoke checks and Plugin Check diagnostics, then clean up and return the command status. |
+| `composer build` | Invoke the existing distribution script; packaging remains separate from the testing environment. |
+
+### Local WordPress with Docker
+
+Install Docker Engine or Docker Desktop with Compose v2 supporting `up --wait` and `--wait-timeout`. Use a local Docker engine with access to the checkout and Linux containers. The default services are `wordpress:php8.3-apache`, `wordpress:cli-php8.3` and `mysql:8.4` (MySQL LTS). The CLI image already contains WP-CLI; it shares WordPress files and database settings with the Apache container and uses UID/GID 33 for the Debian-based WordPress image. No WP-CLI download into the plugin is needed. The images use configurable tags rather than requiring a particular patch version. The database uses a dedicated non-root WordPress account. All credentials are disposable local test credentials; never reuse them for production. The site is exposed on IPv4 loopback only; the database has no published port. Internet access is needed to obtain Docker images and install Plugin Check from WordPress.org.
+
+From the repository root:
+
+```bash
+npm ci
+npm run build
+composer startplugin
+```
+
+The launcher identifies the single root PHP file with a `Plugin Name` header and uses its lowercase filename as the plugin slug. The checkout directory may have a different name. It makes a disposable snapshot under `.build/test-runs/wpbb-<random-id>/`, including the Composer manifest, runtime classes and compiled assets but excluding development tools, source assets and caches. It does not rebuild assets automatically: run the asset build again before starting a new session if source files changed. Changes to the real checkout are not live-mounted, and the temporary snapshot is mounted read-only. The snapshot is for testing, **not** a production distribution artifact. If a derived plugin needs production Composer dependencies, explicitly adapt its test snapshot to include the required runtime vendor files and load its production autoloader; this generic boilerplate has none.
+
+The runner validates Compose configuration, waits for the database's authenticated health query and the WordPress HTTP listener, installs WordPress via WP-CLI, activates both plugins, and checks their activation and real WordPress behavior. It verifies the installed version, translation hook and a temporary MO catalog, Admin/Public assets and localized data, template output with KSES and traversal rejection, actual nonce and capability checks, deactivation/reactivation and the pending rewrite flag. The two temporary template fixtures and translation catalog exist only in the snapshot and are removed before Plugin Check or interactive use. The integration checks use the generic boilerplate identity and contracts; adapt them alongside the identity when deriving a plugin.
+
+When the startup checks succeed, open `http://localhost:8181/wp-admin/` with the test username `root` and password `root`. The launcher tries to open the browser automatically, then follows Compose logs. Press Ctrl+C to stop the session and delete only its own containers, network and named data volumes. Each run uses a unique project name; no global Docker pruning occurs. WordPress uses `WP_DEBUG`, `SCRIPT_DEBUG`, debug logging, and the local environment type. The plugin's WordPress data is discarded when the session is cleaned up.
+
+### Configuration overrides
+
+All settings are optional environment variables. Override the WordPress and CLI images together when changing the PHP version; the Apache image must remain Debian-based and expose port 80, and the CLI image must be compatible with it. The default database image uses MySQL 8.4's current authentication mechanism. Use an explicit supported WordPress tag when testing a specific release; using the default PHP-tagged image does not prove compatibility with every WordPress version.
+
+| Variable | Default |
+| --- | --- |
+| `WPBB_TEST_PORT` | `8181` |
+| `WPBB_TEST_WORDPRESS_IMAGE` | `wordpress:php8.3-apache` |
+| `WPBB_TEST_CLI_IMAGE` | `wordpress:cli-php8.3` |
+| `WPBB_TEST_MYSQL_IMAGE` | `mysql:8.4` |
+| `WPBB_TEST_OPEN_BROWSER` | Enabled; set `0` to disable |
+
+PowerShell example:
+
+```powershell
+$env:WPBB_TEST_PORT = '8182'
+$env:WPBB_TEST_OPEN_BROWSER = '0'
+composer startplugin
+```
+
+Bash example:
+
+```bash
+WPBB_TEST_PORT=8182 WPBB_TEST_OPEN_BROWSER=0 composer startplugin
+```
+
+For an unattended check that cleans itself up:
+
+```bash
+composer test:wordpress
+composer test:plugin-check
+```
+
+Plugin Check uses its documented CLI bootstrap (`--require` pointing to `plugin-check/cli.php`) to include runtime checks supported by the installed version. Its diagnostics are independent of compilation; the boilerplate's placeholder plugin header/readme and unfinished distribution metadata may still produce findings. Investigate the real output; do not ignore findings or claim WordPress.org readiness based on a mock run. Use `composer startplugin` for interactive inspection regardless of Plugin Check diagnostics. For manual testing, open Plugin Check under WordPress Tools and choose the test plugin.
+
+### Troubleshooting and cleanup
+
+- `docker compose version` must succeed. Start Docker Desktop or the Docker daemon before running the launcher. Upgrade Compose if it does not support `--wait`.
+- If the port is already occupied, set `WPBB_TEST_PORT` to a different local port. The database and other Docker projects are not removed.
+- If image pulls or WordPress installation fail, check Docker networking, the registry and WordPress.org access. Startup waits are bounded; command failures exit nonzero, print recent logs when possible and attempt cleanup.
+- If an asset check fails, run `npm run build` and verify both CSS and JS outputs exist in their usual directories. No lint command is required for asset compilation.
+- PHP source files use LF line endings on every platform. The `.gitattributes` rule keeps PHP checkouts consistent with WordPress Coding Standards, including on Windows.
+- Use `composer test:coverage` only with an enabled coverage driver (for Xdebug, set `XDEBUG_MODE=coverage`). Run `composer phpcs` and `composer phpstan` individually if the combined check stops at PHPCS. Do not apply fixes automatically.
+- A normal Ctrl+C requests cleanup and may return exit status 130. If the process is forcibly killed, signal handling is unavailable, or Docker cleanup fails, copy the session-specific recovery command printed at startup. It includes the random Compose project name and exact session configuration. After successful manual `down --volumes --remove-orphans`, delete only that session's directory. Do not run `docker system prune` or remove another project's containers/volumes. No global Docker cleanup is performed by this launcher.
+
+The official [WordPress container images](https://hub.docker.com/_/wordpress), [MySQL images](https://hub.docker.com/_/mysql), [Docker Compose startup reference](https://docs.docker.com/reference/cli/docker/compose/up/), [Plugin Check CLI documentation](https://github.com/WordPress/plugin-check/blob/trunk/docs/CLI.md) and [PHPStan WordPress extension](https://github.com/szepeviktor/phpstan-wordpress) describe the underlying tools. Unit tests, dependency-free checks and actual WordPress integration are distinct validation layers; run them all before asserting compatibility.

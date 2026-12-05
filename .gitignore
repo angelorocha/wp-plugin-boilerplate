@@ -8,3 +8,6 @@ phpcs.xml
 .build/build_test
 *.zip
 .build/asset-cache/
+
+.phpunit.cache/
+.build/test-runs/

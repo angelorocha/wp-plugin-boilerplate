@@ -24,6 +24,7 @@
 	},
 	"scripts": {
 		"test": "pest",
+		"test:foundation": "@php tests/foundation-check.php",
 		"test:coverage": "pest --coverage",
 		"phpcs": "phpcs --standard=phpcs.xml.dist",
 		"phpcbf": "phpcbf --standard=phpcs.xml.dist",
@@ -31,10 +32,12 @@
 		"build": "@php .build/build.php build",
 		"startplugin": "@php .build/build.php startplugin",
 		"check": [
-			"@phpcbf --standard=phpcs.xml.dist",
-			"@phpcs --standard=phpcs.xml.dist",
+			"@phpcs",
 			"@phpstan"
-		]
+		],
+		"test:environment": "@php tests/environment-check.php",
+		"test:wordpress": "@php .build/build.php test:wordpress",
+		"test:plugin-check": "@php .build/build.php test:plugin-check"
 	},
 	"config": {
 		"allow-plugins": {
@@ -65,6 +68,6 @@
 		}
 	],
 	"require": {
-		"php": ">8.0"
+		"php": ">=8.1"
 	}
 }
