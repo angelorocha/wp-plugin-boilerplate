@@ -4,7 +4,7 @@ node_modules
 vendor
 .phpunit.result.cache
 composer.lock
-package-lock.json
 phpcs.xml
 .build/build_test
 *.zip
+/package-lock.json

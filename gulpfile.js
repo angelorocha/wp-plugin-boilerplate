@@ -1,74 +1,76 @@
-'use strict';
+import gulp from 'gulp';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const gulp = require('gulp');
-const gulpLoadPlugins = require('gulp-load-plugins');
-const plugins = gulpLoadPlugins();
-const config = require('./config.json');
-const gulpSass = require('gulp-sass');
-const sassCompiler = require('sass-embedded');
-const sass = gulpSass(sassCompiler);
+const root = fileURLToPath(new URL('.', import.meta.url));
+const config = JSON.parse(readFileSync(resolve(root, 'config.json'), 'utf8'));
+const taskModule = (name) => import(pathToFileURL(resolve(root, config.tasksPath, `${name}.js`)).href);
+// Load task modules on demand, without top-level await in the Gulp entrypoint.
+const compileStyles = async (context) => (await taskModule('styles')).compileStyles(context);
+const compileJavaScript = async (context) => (await taskModule('javascript')).compileJavaScript(context);
+const compileImages = async (context) => (await taskModule('images')).compileImages(context);
+const syncVersion = async (directory) => (await taskModule('sync-version')).syncVersion(directory);
 
-// Version Task
-require(`${config.tasksPath}/sync-version`)(gulp, plugins, config);
+const admin = {
+	name: 'admin',
+	stylesOrigin: resolve(root, config.adminStylesOrigin),
+	stylesDestination: resolve(root, config.adminStyleDestination),
+	jsOrigin: resolve(root, config.adminJSOrigin),
+	jsDestination: resolve(root, config.adminJSDestination),
+	imagesOrigin: resolve(root, config.adminImageSrcFolder),
+	imagesDestination: resolve(root, config.adminImageDestFolder),
+};
+const publicAssets = {
+	name: 'public',
+	stylesOrigin: resolve(root, config.publicStylesOrigin),
+	stylesDestination: resolve(root, config.publicStyleDestination),
+	jsOrigin: resolve(root, config.publicJSOrigin),
+	jsDestination: resolve(root, config.publicJSDestination),
+	imagesOrigin: resolve(root, config.imageSrcFolder),
+	imagesDestination: resolve(root, config.imageDestFolder),
+};
 
-// Sass Task
-require(`${config.tasksPath}/sass-compile`)(gulp, plugins, config, sass);
-require(`${config.tasksPath}/sass-compile-admin`)(gulp, plugins, config, sass);
+const tasks = {
+	'sync-version': () => syncVersion(root),
+	'sass-compile': () => compileStyles(publicAssets),
+	'sass-compile-admin': () => compileStyles(admin),
+	'js-compile': () => compileJavaScript(publicAssets),
+	'js-compile-admin': () => compileJavaScript(admin),
+	'imagemin': () => compileImages(publicAssets),
+	'imagemin-admin': () => compileImages(admin),
+};
+for (const [name, task] of Object.entries(tasks)) gulp.task(name, task);
 
-// JS Task
-require(`${config.tasksPath}/js-compile`)(gulp, plugins, config);
-require(`${config.tasksPath}/js-compile-admin`)(gulp, plugins, config);
+// Builds fail on compilation errors. Watch mode reports errors without exiting.
+const recoverable = (name) => {
+	const task = async () => {
+		try {
+			await tasks[name]();
+		} catch (error) {
+			console.error(`[${name}] ${error.stack || error.message || error}`);
+		}
+	};
+	task.displayName = name;
+	return task;
+};
 
-// Images Task
-require(`${config.tasksPath}/imagemin`)(gulp, plugins, config);
-require(`${config.tasksPath}/imagemin-admin`)(gulp, plugins, config);
-
-// Watch Task
-exports.watch = gulp.series(
-	"sync-version",
-	gulp.parallel(
-		"sass-compile",
-		"sass-compile-admin",
-		"js-compile",
-		"js-compile-admin"
-	),
-	function watchFiles() {
-		gulp.watch(
-			[
-				`${config.publicStylesOrigin}/**/*.scss`,
-			],
-			gulp.series("sass-compile")
-		);
-
-		gulp.watch(
-			`${config.adminStylesOrigin}/**/*.scss`,
-			gulp.series("sass-compile-admin")
-		);
-
-		gulp.watch(
-			`${config.publicJSOrigin}/**/*.js`,
-			gulp.series("js-compile")
-		);
-
-		gulp.watch(
-			`${config.adminJSOrigin}/**/*.js`,
-			gulp.series("js-compile-admin")
-		);
-
-		gulp.watch(
-			`${config.imageSrcFolder}/**/*.*`,
-			gulp.series("imagemin")
-		);
-
-		gulp.watch(
-			`${config.adminImageSrcFolder}/**/*.*`,
-			gulp.series("imagemin-admin")
-		);
+const sourceGlob = (directory, pattern) => `${directory.replace(/\\/g, '/').replace(/\/$/, '')}/${pattern}`;
+async function watchFiles() {
+	const sources = [
+		[config.publicStylesOrigin, '**/*.scss', 'sass-compile'],
+		[config.adminStylesOrigin, '**/*.scss', 'sass-compile-admin'],
+		[config.publicJSOrigin, '**/*.js', 'js-compile'],
+		[config.adminJSOrigin, '**/*.js', 'js-compile-admin'],
+		[config.imageSrcFolder, '**/*', 'imagemin'],
+		[config.adminImageSrcFolder, '**/*', 'imagemin-admin'],
+	];
+	for (const [directory, pattern, name] of sources) {
+		gulp.watch(sourceGlob(directory, pattern), { cwd: root }, recoverable(name));
 	}
-);
+}
 
-// Default / Build Task
-exports.default = gulp.series(
-	'sync-version',
-	gulp.parallel('imagemin', 'imagemin-admin', 'js-compile', 'js-compile-admin', 'sass-compile', 'sass-compile-admin')
-);
+const names = Object.keys(tasks).filter((name) => name !== 'sync-version');
+export const watch = gulp.series(recoverable('sync-version'), gulp.parallel(...names.map(recoverable)), watchFiles);
+export const dev = watch;
+export default gulp.series('sync-version', gulp.parallel(...names));

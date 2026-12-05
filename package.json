@@ -2,9 +2,11 @@
   "name": "plugin-boilerplate",
   "version": "1.0.0",
   "description": "WordPress plugin boilerplate.",
-  "main": "index.js",
   "scripts": {
-    "build": "gulp"
+    "build": "gulp",
+    "watch": "gulp watch",
+    "dev": "gulp dev",
+    "test:build": "node --test tasks/tests/build.test.js"
   },
   "repository": {
     "type": "git",
@@ -27,17 +29,16 @@
     "url": ""
   },
   "devDependencies": {
-    "gulp": "^4.0.2",
-    "gulp-clean-css": "^4.3.0",
-    "gulp-concat": "^2.6.1",
-    "gulp-imagemin": "^7.0.1",
-    "gulp-load-plugins": "^2.0.7",
-    "gulp-plumber": "^1.2.1",
-    "gulp-sass": "^5.0.0",
-    "gulp-sourcemaps": "^3.0.0",
-    "gulp-uglify": "^3.0.2",
-    "gulp-watch": "^5.0.1",
-    "gulp-replace": "^1.1.4",
-    "sass-embedded": "1.70.0"
+    "gulp": "^5.0.1",
+    "sass-embedded": "^1.93.0",
+    "sharp": "^0.35.6",
+    "svgo": "^4.0.0",
+    "terser": "^5.44.0"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11 <12"
   }
 }
