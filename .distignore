@@ -20,6 +20,7 @@ phpunit.xml
 tests
 node_modules
 tasks
+tools
 config.json
 admin/assets/src
 public/assets/src

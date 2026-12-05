@@ -23,6 +23,8 @@
 		"wp-coding-standards/wpcs": "^3.0"
 	},
 	"scripts": {
+		"generate": "@php tools/generate-plugin.php",
+		"test:generator": "@php tests/generator-check.php",
 		"test": "pest",
 		"test:foundation": "@php tests/foundation-check.php",
 		"test:coverage": "pest --coverage",

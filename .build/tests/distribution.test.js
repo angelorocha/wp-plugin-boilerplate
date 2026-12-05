@@ -53,12 +53,12 @@ test('ignore rules have identical slash and basename semantics on every platform
 
 test('distribution keeps runtime, translations, maps and images but excludes tooling and secrets', async (t) => {
 	const root = await fixture(t);
-	for (const path of ['.git/config', '.github/workflows/publish.yml', '.wordpress-org/icon.png', '.nvmrc', '.idea/settings.xml', 'tests/Unit/Test.php', 'tasks/build.js', 'vendor/autoload.php', 'node_modules/foo/index.js', '.build/build_test/old.php', '.build/old.zip', '.env.production', 'admin/error.log', 'composer.lock', 'README.md', 'public/.DS_Store']) await put(root, path);
+	for (const path of ['.git/config', '.github/workflows/publish.yml', '.wordpress-org/icon.png', '.nvmrc', '.idea/settings.xml', 'tests/Unit/Test.php', 'tasks/build.js', 'tools/local-helper.php', 'vendor/autoload.php', 'node_modules/foo/index.js', '.build/build_test/old.php', '.build/old.zip', '.env.production', 'admin/error.log', 'composer.lock', 'README.md', 'public/.DS_Store']) await put(root, path);
 	const result = await collectDistribution(root);
 	assert.equal(result.slug, 'plugin-name');
 	assert.equal(result.version, '1.0.0');
 	for (const path of ['plugin-name.php', 'composer.json', 'autoload.php', 'LICENSE', 'readme.txt', 'lang/plugin-name.po', 'admin/classes/PluginInit.php', 'public/classes/index.php', 'admin/assets/js/admin.min.js.map', 'public/assets/images/nested/image.png']) assert.ok(names(result).includes(`plugin-name/${path}`), path);
-	for (const name of names(result)) assert.doesNotMatch(name, /(?:\/src\/|\/vendor\/|\/node_modules\/|\/\.git|\/\.build|\/\.wordpress-org|\/\.env|\.log$|\/tests\/|\/tasks\/|\/composer\.lock$|\/README\.md$|\/\.nvmrc$)/);
+	for (const name of names(result)) assert.doesNotMatch(name, /(?:\/src\/|\/vendor\/|\/node_modules\/|\/\.git|\/\.build|\/\.wordpress-org|\/\.env|\.log$|\/tests\/|\/tasks\/|\/tools\/|\/composer\.lock$|\/README\.md$|\/\.nvmrc$)/);
 });
 
 test('configured custom asset origins are excluded', async (t) => {

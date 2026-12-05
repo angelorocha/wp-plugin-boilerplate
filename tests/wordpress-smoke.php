@@ -25,6 +25,26 @@ wpbb_assert( 'Translated integration probe' === __( 'Boilerplate integration tra
 wpbb_assert( 'Template not found' === __( 'Template not found', 'plugin-name' ), 'Translation fallback with real WordPress API' );
 
 wp_set_current_user( 1 );
+
+// The web server and WP-CLI share UID 33. A writable plugins directory alone is
+// insufficient if the actual test plugin is still a read-only mount.
+$installed = WP_PLUGIN_DIR . '/' . $slug;
+wpbb_assert( is_dir( $installed ) && is_writable( WP_PLUGIN_DIR ) && is_writable( $installed ), 'Installed plugin and plugins directory are writable' );
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $installed, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::SELF_FIRST ) as $item ) {
+	if ( $item->isDir() ) {
+		wpbb_assert( is_writable( $item->getPathname() ), 'Writable installed directory: ' . $item->getFilename() );
+	}
+}
+wpbb_assert( WP_Filesystem() && 'direct' === get_filesystem_method( [], WP_PLUGIN_DIR ), 'WordPress can use the direct filesystem in the plugins directory' );
+// Exercise the real WordPress plugin deletion API on a separate disposable plugin.
+$probe_name = 'wpbb-delete-probe-' . bin2hex( random_bytes( 8 ) );
+$probe = WP_PLUGIN_DIR . '/' . $probe_name;
+wpbb_assert( mkdir( $probe, 0755 ) && mkdir( $probe . '/nested', 0755 ), 'Create disposable deletion probe' );
+wpbb_assert( false !== file_put_contents( $probe . '/probe.php', "<?php\n/** Plugin Name: Deletion Probe */\n" ) && false !== file_put_contents( $probe . '/nested/probe.txt', 'Disposable fixture' ), 'Write deletion probe files' );
+$result = delete_plugins( [ $probe_name . '/probe.php' ] );
+clearstatcache( true, $probe );
+wpbb_assert( true === $result && ! file_exists( $probe ), 'WordPress plugin deletion removes nested files and directory' );
+
 $plugin->load_admin_style_and_scripts( 'dashboard' );
 $plugin->load_public_style_and_scripts();
 foreach ( [ 'admin' => 'plugin-name-admin-main', 'public' => 'plugin-name-main' ] as $scope => $handle ) {

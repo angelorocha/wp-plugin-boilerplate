@@ -5,7 +5,12 @@
 
 /** Execute an argument-vector command and preserve its actual exit status. */
 function wpbb_run( array $command, int $timeout, callable $interrupted ): int {
-	$process = proc_open( $command, [ 0 => STDIN, 1 => STDOUT, 2 => STDERR ], $pipes, null, null, [ 'bypass_shell' => true ] );
+	$options = [ 'bypass_shell' => true ];
+	if ( PHP_OS_FAMILY === 'Windows' ) {
+		// Keep the console interrupt with the launcher, not Docker/Compose or cleanup children.
+		$options['create_process_group'] = true;
+	}
+	$process = proc_open( $command, [ 0 => STDIN, 1 => STDOUT, 2 => STDERR ], $pipes, null, null, $options );
 	if ( ! is_resource( $process ) ) {
 		throw new RuntimeException( 'Unable to start process: ' . $command[0] );
 	}
@@ -14,7 +19,7 @@ function wpbb_run( array $command, int $timeout, callable $interrupted ): int {
 		$status = proc_get_status( $process );
 		if ( ! $status['running'] ) {
 			$closed = proc_close( $process );
-			return $status['exitcode'] >= 0 ? $status['exitcode'] : ( $closed >= 0 ? $closed : 1 );
+			return $interrupted() ? 130 : ( $status['exitcode'] >= 0 ? $status['exitcode'] : ( $closed >= 0 ? $closed : 1 ) );
 		}
 		if ( $interrupted() || ( $timeout > 0 && microtime( true ) - $started >= $timeout ) ) {
 			proc_terminate( $process );
@@ -52,7 +57,7 @@ function wpbb_copy_snapshot( string $source, string $target, string $relative = 
 	if ( ! mkdir( $target, 0755 ) ) {
 		throw new RuntimeException( 'Cannot create test snapshot directory.' );
 	}
-	$excluded = [ '.git', '.build', '.github', '.wordpress-org', 'vendor', 'node_modules', 'tests', 'tasks', '.distignore', '.gitignore', '.editorconfig', '.nvmrc', 'README.md', 'package.json', 'package-lock.json', 'composer.lock', 'config.json', 'gulpfile.js', 'phpunit.xml', 'phpstan.neon', 'phpcs.xml', 'phpcs.xml.dist', 'eslint.config.js', 'stylelint.config.js', '.phpunit.result.cache' ];
+	$excluded = [ '.git', '.build', '.github', '.wordpress-org', 'vendor', 'node_modules', 'tests', 'tasks', 'tools', '.distignore', '.gitignore', '.editorconfig', '.nvmrc', 'README.md', 'package.json', 'package-lock.json', 'composer.lock', 'config.json', 'gulpfile.js', 'phpunit.xml', 'phpstan.neon', 'phpcs.xml', 'phpcs.xml.dist', 'eslint.config.js', 'stylelint.config.js', '.phpunit.result.cache' ];
 	foreach ( new DirectoryIterator( $source ) as $item ) {
 		if ( $item->isDot() ) {
 			continue;
@@ -141,7 +146,9 @@ function wpbb_test_environment( string $mode, ?callable $executor = null ): int 
 		pcntl_signal( SIGINT, $cancel );
 		pcntl_signal( SIGTERM, $cancel );
 	} elseif ( function_exists( 'sapi_windows_set_ctrl_handler' ) ) {
-		sapi_windows_set_ctrl_handler( $cancel );
+		if ( ! sapi_windows_set_ctrl_handler( $cancel ) ) {
+			fwrite( STDERR, "Windows console signal handling is unavailable; use the printed recovery command if interrupted.\n" );
+		}
 	} else {
 		fwrite( STDERR, "Signal handling is unavailable; use the printed recovery command if interrupted.\n" );
 	}
@@ -171,7 +178,7 @@ function wpbb_test_environment( string $mode, ?callable $executor = null ): int 
 		if ( ! copy( $root . '/tests/wordpress-smoke.php', $session . '/wordpress-smoke.php' ) || ! copy( __DIR__ . '/docker-compose.yml', $session . '/compose.yml' ) ) {
 			throw new RuntimeException( 'Cannot copy test environment configuration.' );
 		}
-		// Fixtures are mounted only for the integration run and removed before Plugin Check.
+		// Fixtures are staged in the disposable snapshot and removed before Plugin Check.
 		foreach ( [ 'admin', 'public' ] as $scope ) {
 			$fixture = $session . '/plugin/' . $scope . '/templates/wpbb-test-fixture.php';
 			if ( file_exists( $fixture ) || ! copy( $root . '/tests/fixtures/template.php', $fixture ) ) {
@@ -207,6 +214,11 @@ function wpbb_test_environment( string $mode, ?callable $executor = null ): int 
 		$run( [ 'config', '--quiet' ] );
 		$started = true;
 		$run( [ 'up', '-d', '--wait', '--wait-timeout', '180', 'db', 'wordpress' ], 900 );
+		// Copy into the named WordPress volume, never mount the plugin over its live path.
+		// The read-only host snapshot remains protected, even if WordPress deletes the plugin.
+		$run( [ 'exec', '-T', '--user', '0', 'wordpress', 'sh', '-ec',
+			'plugins=/var/www/html/wp-content/plugins; target="$plugins/$1"; test ! -e "$target"; test ! -L "$target"; mkdir "$target"; cp -R /tmp/plugin-source/. "$target/"; chown 33:33 "$plugins"; chmod u+rwx "$plugins"; chown -R 33:33 "$target"; chmod -R u+rwX,go+rX,go-w "$target"',
+			'plugin-stage', $slug ] );
 		$url = 'http://localhost:' . $port;
 		$wp( [ 'core', 'install', '--url=' . $url, '--title=Plugin Test Environment', '--admin_user=root', '--admin_password=root', '--admin_email=admin@example.test', '--skip-email' ] );
 		$wp( [ 'plugin', 'activate', $slug ] );
@@ -214,6 +226,12 @@ function wpbb_test_environment( string $mode, ?callable $executor = null ): int 
 		$wp( [ 'plugin', 'is-active', $slug ] );
 		$wp( [ 'plugin', 'is-active', 'plugin-check' ] );
 		$wp( [ 'eval-file', '/tmp/wordpress-smoke.php', $slug ] );
+		// Remove fixtures from the installed copy as well as the host snapshot.
+		$plugin_path = '/var/www/html/wp-content/plugins/' . $slug;
+		$run( [ 'exec', '-T', '--user', '33:33', 'wordpress', 'rm', '--',
+			$plugin_path . '/admin/templates/wpbb-test-fixture.php',
+			$plugin_path . '/public/templates/wpbb-test-fixture.php',
+			$plugin_path . '/lang/plugin-name-en_US.mo' ] );
 		foreach ( [ 'admin', 'public' ] as $scope ) {
 			if ( ! unlink( $session . '/plugin/' . $scope . '/templates/wpbb-test-fixture.php' ) ) { throw new RuntimeException( 'Unable to remove test fixture.' ); }
 		}
@@ -225,6 +243,7 @@ function wpbb_test_environment( string $mode, ?callable $executor = null ): int 
 			echo "WordPress installed and smoke checks passed.\nAdmin: {$url}/wp-admin\nLocal credentials: root / root\nPress Ctrl+C to remove this session.\n";
 			if ( '0' !== getenv( 'WPBB_TEST_OPEN_BROWSER' ) ) { wpbb_open_browser( $url . '/wp-admin' ); }
 			$run( [ 'logs', '--follow' ], 0 );
+			if ( $is_cancelled() ) { $exit = 130; }
 		} else {
 			echo null === $executor ? "Requested WordPress checks passed.\n" : "Simulated WordPress command sequence completed.\n";
 		}
@@ -234,6 +253,7 @@ function wpbb_test_environment( string $mode, ?callable $executor = null ): int 
 	} finally {
 		try {
 			if ( $started ) {
+				echo "Removing isolated Compose project...\n";
 				if ( $exit !== 0 && $exit !== 130 ) {
 					try { $execute( array_merge( $compose, [ 'logs', '--tail', '80' ] ), 30, static fn(): bool => false ); } catch ( Throwable $log_error ) { fwrite( STDERR, $log_error->getMessage() . PHP_EOL ); }
 				}

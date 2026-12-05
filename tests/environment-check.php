@@ -29,7 +29,20 @@ function environment_simulate( string $mode, ?string $failure = null, bool $clea
 			$project = array_search( '--project-name', $command, true );
 			environment_assert( basename( $session ) === $command[ $project + 1 ], 'Compose project identity changed.' );
 		}
-		if ( in_array( 'down', $command, true ) && $cleanup_failure ) { return 9; }
+		if ( in_array( 'down', $command, true ) ) {
+			environment_assert( ! $cancelled(), 'Cleanup must not inherit the cancellation flag.' );
+			if ( $cleanup_failure ) { return 9; }
+		}
+		if ( 'interrupt' === $failure && in_array( '--follow', $command, true ) ) {
+			// Exercise the real handler on POSIX; never broadcast Ctrl+C from a Windows test.
+			if ( function_exists( 'posix_kill' ) && function_exists( 'pcntl_signal' ) ) {
+				posix_kill( getmypid(), SIGINT );
+				environment_assert( $cancelled(), 'Interrupt handler did not set the cancellation flag.' );
+				// Simulate a log follower that reports success while the interrupt arrives.
+				return 0;
+			}
+			return 130;
+		}
 		if ( in_array( 'check', $command, true ) && in_array( 'plugin', $command, true ) ) {
 			environment_assert( ! file_exists( $session . '/plugin/admin/templates/wpbb-test-fixture.php' ), 'Plugin Check sees test fixtures.' );
 			environment_assert( ! file_exists( $session . '/plugin/lang/plugin-name-en_US.mo' ), 'Plugin Check sees translation fixture.' );
@@ -62,7 +75,7 @@ try {
 		foreach ( [ 'composer.json', 'autoload.php', 'plugin-name.php', 'admin/assets/js/admin.min.js', 'public/assets/css/public.min.css' ] as $file ) {
 			environment_assert( hash_file( 'sha256', $root . '/' . $file ) === hash_file( 'sha256', $target . '/' . $file ), 'Runtime file missing or changed: ' . $file );
 		}
-		foreach ( [ '.build', 'tests', 'tasks', 'node_modules', 'vendor', 'admin/assets/src', 'public/assets/src', 'package-lock.json' ] as $path ) {
+		foreach ( [ '.build', 'tests', 'tasks', 'tools', 'node_modules', 'vendor', 'admin/assets/src', 'public/assets/src', 'package-lock.json' ] as $path ) {
 			environment_assert( ! file_exists( $target . '/' . $path ), 'Development path copied: ' . $path );
 		}
 	} );
@@ -83,6 +96,43 @@ try {
 			environment_assert( str_contains( $joined, $text ), 'Missing command: ' . $text );
 		}
 		environment_assert( 0 === $status && ! is_dir( $session ), 'Successful session was not cleaned.' );
+	} );
+	environment_test( 'Compose mounts only a read-only staging source, never the live plugin directory', static function () use ( $root ): void {
+		$config = file_get_contents( $root . '/.build/docker-compose.yml' );
+		environment_assert( 1 === substr_count( $config, './plugin:/tmp/plugin-source:ro' ), 'Missing read-only staging mount.' );
+		environment_assert( ! str_contains( $config, './plugin:/var/www/html/wp-content/plugins/' ), 'Live plugin bind mount prevents deletion.' );
+		environment_assert( 2 === substr_count( $config, 'wordpress_data:/var/www/html' ), 'WordPress and WP-CLI must share the writable volume.' );
+	} );
+	environment_test( 'Staging copies the plugin before activation and removes installed fixtures before Plugin Check', static function (): void {
+		[ $status, $commands, $session ] = environment_simulate( 'test:plugin-check' );
+		$stage = $activate = $smoke = $remove = $check = null;
+		foreach ( $commands as $index => $command ) {
+			if ( in_array( 'plugin-stage', $command, true ) ) {
+				$stage = $index;
+				$joined = implode( ' ', $command );
+				environment_assert( str_contains( $joined, 'cp -R /tmp/plugin-source/.' ) && str_contains( $joined, 'chown -R 33:33' ) && str_contains( $joined, 'chmod -R u+rwX,go+rX,go-w' ), 'Plugin staging does not establish writable ownership.' );
+			}
+			if ( in_array( 'activate', $command, true ) && in_array( 'plugin-name', $command, true ) ) { $activate = $index; }
+			if ( in_array( 'eval-file', $command, true ) ) { $smoke = $index; }
+			if ( in_array( 'rm', $command, true ) ) {
+				$remove = $index;
+				environment_assert( in_array( '33:33', $command, true ) && in_array( '/var/www/html/wp-content/plugins/plugin-name/admin/templates/wpbb-test-fixture.php', $command, true ) && in_array( '/var/www/html/wp-content/plugins/plugin-name/public/templates/wpbb-test-fixture.php', $command, true ) && in_array( '/var/www/html/wp-content/plugins/plugin-name/lang/plugin-name-en_US.mo', $command, true ), 'Installed fixtures are not removed correctly.' );
+			}
+			if ( in_array( '--require=/var/www/html/wp-content/plugins/plugin-check/cli.php', $command, true ) ) { $check = $index; }
+		}
+		environment_assert( 0 === $status && ! is_dir( $session ) && null !== $stage && null !== $activate && null !== $smoke && null !== $remove && null !== $check && $stage < $activate && $activate < $smoke && $smoke < $remove && $remove < $check, 'Staging or fixture removal command order changed.' );
+	} );
+	environment_test( 'Interrupting startplugin still removes its isolated project', static function (): void {
+		$old = getenv( 'WPBB_TEST_OPEN_BROWSER' );
+		putenv( 'WPBB_TEST_OPEN_BROWSER=0' );
+		try {
+			[ $status, $commands, $session ] = environment_simulate( 'startplugin', 'interrupt' );
+			environment_assert( 130 === $status && ! is_dir( $session ), 'Interrupted session was not removed or cancellation status was lost.' );
+			environment_assert( in_array( 'down', end( $commands ), true ) && in_array( '--volumes', end( $commands ), true ) && in_array( '--remove-orphans', end( $commands ), true ), 'Interrupted session skipped scoped Compose cleanup.' );
+		} finally { putenv( false === $old ? 'WPBB_TEST_OPEN_BROWSER' : 'WPBB_TEST_OPEN_BROWSER=' . $old ); }
+	} );
+	environment_test( 'Cancellation status takes precedence over child process exit', static function (): void {
+		environment_assert( 130 === wpbb_run( [ PHP_BINARY, '-r', 'exit(0);' ], 10, static fn(): bool => true ), 'Cancellation was lost when child stopped.' );
 	} );
 	environment_test( 'Plugin Check is explicitly invoked after fixtures are removed', static function (): void {
 		[ $status, $commands, $session ] = environment_simulate( 'test:plugin-check' );

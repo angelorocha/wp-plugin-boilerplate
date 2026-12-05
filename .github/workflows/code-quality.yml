@@ -40,6 +40,10 @@ jobs:
         run: php tests/foundation-check.php
       - name: Run dependency-free environment checks
         run: php tests/environment-check.php
+      # BEGIN GENERATOR CHECKS
+      - name: Run dependency-free generator checks
+        run: php tests/generator-check.php
+      # END GENERATOR CHECKS
 
   php-quality:
     name: PHP quality
@@ -67,6 +71,11 @@ jobs:
       - name: Check WordPress coding standards
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: composer phpcs
+      # BEGIN GENERATOR CHECKS
+      - name: Check generated WordPress coding standards
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: composer test:generator -- --phpcs
+      # END GENERATOR CHECKS
       - name: Run PHPStan
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: composer phpstan
@@ -192,6 +201,10 @@ jobs:
         run: composer build
       - name: Test distribution implementation
         run: composer test:distribution
+      # BEGIN GENERATOR CHECKS
+      - name: Verify Composer command and generated plugin regression tests
+        run: composer test:generator -- --composer --node
+      # END GENERATOR CHECKS
       - name: Check repeat build and write SHA-256 manifest
         run: |
           (
