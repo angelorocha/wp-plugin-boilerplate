@@ -1,0 +1,416 @@
+{
+  ".build/build.php": {
+    "type": "text",
+    "tokens": [
+      "wpbb_"
+    ]
+  },
+  ".build/build.ps1": {
+    "type": "copy"
+  },
+  ".build/build.sh": {
+    "type": "copy"
+  },
+  ".build/distribution.js": {
+    "type": "text",
+    "tokens": [
+      "WPBB_"
+    ]
+  },
+  ".build/docker-compose.yml": {
+    "type": "text",
+    "tokens": [
+      "WPBB_"
+    ]
+  },
+  ".build/test-environment.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-name",
+      "WPBB_",
+      "wpbb_",
+      "wpbb-",
+      "Boilerplate integration translation probe"
+    ]
+  },
+  ".build/tests/distribution.test.js": {
+    "type": "text",
+    "tokens": [
+      "plugin-name",
+      "wpbb distribution "
+    ]
+  },
+  ".build/zip.js": {
+    "type": "copy"
+  },
+  ".distignore": {
+    "type": "distignore"
+  },
+  ".editorconfig": {
+    "type": "copy"
+  },
+  ".gitattributes": {
+    "type": "copy"
+  },
+  ".github/FUNDING.yml": {
+    "type": "funding"
+  },
+  ".github/workflows/code-quality.yml": {
+    "type": "ci"
+  },
+  ".github/workflows/wporg-plugin-deploy.yml.disabled": {
+    "type": "deploy"
+  },
+  ".gitignore": {
+    "type": "copy"
+  },
+  ".nvmrc": {
+    "type": "copy"
+  },
+  ".wordpress-org/banner-1544x500.png": {
+    "type": "copy"
+  },
+  ".wordpress-org/banner-772x250.png": {
+    "type": "copy"
+  },
+  ".wordpress-org/icon-128x128.png": {
+    "type": "copy"
+  },
+  ".wordpress-org/icon-256x256.png": {
+    "type": "copy"
+  },
+  ".wordpress-org/screenshot-1.png": {
+    "type": "copy"
+  },
+  "LICENSE": {
+    "type": "copy"
+  },
+  "README.md": {
+    "type": "readme"
+  },
+  "admin/assets/css/admin.min.css": {
+    "type": "copy"
+  },
+  "admin/assets/css/admin.min.css.map": {
+    "type": "copy"
+  },
+  "admin/assets/js/admin.min.js": {
+    "type": "text",
+    "tokens": [
+      "plugin_name_global_params"
+    ]
+  },
+  "admin/assets/js/admin.min.js.map": {
+    "type": "js-map"
+  },
+  "admin/assets/src/images/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "admin/assets/src/js/admin.js": {
+    "type": "text",
+    "tokens": [
+      "plugin_name_global_params"
+    ]
+  },
+  "admin/assets/src/sass/admin.scss": {
+    "type": "copy"
+  },
+  "admin/classes/PluginInit.php": {
+    "type": "text",
+    "tokens": [
+      "BoilerplatePluginName",
+      "BOILERPLATE_",
+      "boilerplate_",
+      "boilerplate-nonce",
+      "plugin_name_global_params",
+      "plugin-name",
+      "plugin-boilerplate",
+      "boilerplate-"
+    ]
+  },
+  "admin/classes/Template.php": {
+    "type": "text",
+    "tokens": [
+      "BoilerplatePluginName",
+      "boilerplate_",
+      "plugin-name",
+      "plugin-boilerplate"
+    ]
+  },
+  "admin/classes/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "admin/templates/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "autoload.php": {
+    "type": "text",
+    "tokens": [
+      "boilerplate_",
+      "plugin-boilerplate"
+    ]
+  },
+  "composer.json": {
+    "type": "composer"
+  },
+  "config.json": {
+    "type": "copy"
+  },
+  "eslint.config.js": {
+    "type": "text",
+    "tokens": [
+      "plugin_name_global_params"
+    ]
+  },
+  "gulpfile.js": {
+    "type": "copy"
+  },
+  "index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "lang/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "package-lock.json": {
+    "type": "npm-lock"
+  },
+  "package.json": {
+    "type": "npm"
+  },
+  "phpcs.xml.dist": {
+    "type": "phpcs",
+    "tokens": [
+      "plugin-name",
+      "Boilerplate Code Standards",
+      "value=\"boilerplate\""
+    ]
+  },
+  "phpstan.neon": {
+    "type": "text",
+    "tokens": [
+      "plugin-name"
+    ]
+  },
+  "phpunit.xml": {
+    "type": "copy"
+  },
+  "plugin-name.php": {
+    "type": "bootstrap"
+  },
+  "public/assets/css/public.min.css": {
+    "type": "copy"
+  },
+  "public/assets/css/public.min.css.map": {
+    "type": "copy"
+  },
+  "public/assets/js/public.min.js": {
+    "type": "text",
+    "tokens": [
+      "plugin_name_global_params"
+    ]
+  },
+  "public/assets/js/public.min.js.map": {
+    "type": "js-map"
+  },
+  "public/assets/src/images/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "public/assets/src/js/public.js": {
+    "type": "text",
+    "tokens": [
+      "plugin_name_global_params"
+    ]
+  },
+  "public/assets/src/sass/public.scss": {
+    "type": "copy"
+  },
+  "public/classes/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "public/templates/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "readme.txt": {
+    "type": "wp-readme"
+  },
+  "stylelint.config.js": {
+    "type": "copy"
+  },
+  "tasks/clean.js": {
+    "type": "copy"
+  },
+  "tasks/files.js": {
+    "type": "copy"
+  },
+  "tasks/image-state.js": {
+    "type": "copy"
+  },
+  "tasks/images.js": {
+    "type": "copy"
+  },
+  "tasks/javascript.js": {
+    "type": "copy"
+  },
+  "tasks/lint.js": {
+    "type": "copy"
+  },
+  "tasks/order.js": {
+    "type": "copy"
+  },
+  "tasks/paths.js": {
+    "type": "copy"
+  },
+  "tasks/styles.js": {
+    "type": "copy"
+  },
+  "tasks/sync-version.js": {
+    "type": "copy"
+  },
+  "tasks/tests/assets.test.js": {
+    "type": "text",
+    "tokens": [
+      "boilerplate-"
+    ]
+  },
+  "tasks/tests/build.test.js": {
+    "type": "text",
+    "tokens": [
+      "boilerplate-"
+    ]
+  },
+  "tasks/tests/fixtures/animated.gif": {
+    "type": "copy"
+  },
+  "tasks/tests/fixtures/animated.png": {
+    "type": "copy"
+  },
+  "tasks/tests/fixtures/animated.webp": {
+    "type": "copy"
+  },
+  "tasks/tests/lint-policy.test.js": {
+    "type": "text",
+    "tokens": [
+      "boilerplate-"
+    ]
+  },
+  "tasks/tests/lint.test.js": {
+    "type": "text",
+    "tokens": [
+      "plugin-name",
+      "boilerplate-"
+    ]
+  },
+  "tasks/tests/watch.test.js": {
+    "type": "text",
+    "tokens": [
+      "plugin-name",
+      "boilerplate-"
+    ]
+  },
+  "tasks/watch.js": {
+    "type": "copy"
+  },
+  "tests/Unit/FoundationTest.php": {
+    "type": "text",
+    "tokens": [
+      "BoilerplatePluginName",
+      "boilerplate-nonce",
+      "plugin-name",
+      "boilerplate-"
+    ]
+  },
+  "tests/bootstrap.php": {
+    "type": "text",
+    "tokens": [
+      "BOILERPLATE_",
+      "boilerplate_",
+      "plugin-name"
+    ]
+  },
+  "tests/environment-check.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-name",
+      "WPBB_",
+      "wpbb_",
+      "wpbb-"
+    ]
+  },
+  "tests/fixtures/template.php": {
+    "type": "text",
+    "tokens": [
+      "wpbb-"
+    ]
+  },
+  "tests/foundation-check.php": {
+    "type": "text",
+    "tokens": [
+      "BoilerplatePluginName",
+      "BOILERPLATE_",
+      "boilerplate_",
+      "boilerplate-nonce",
+      "plugin_name_global_params",
+      "plugin-name",
+      "plugin-boilerplate",
+      "boilerplate-"
+    ]
+  },
+  "tests/index.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  },
+  "tests/phpstan-bootstrap.php": {
+    "type": "text",
+    "tokens": [
+      "BOILERPLATE_",
+      "plugin-name"
+    ]
+  },
+  "tests/wordpress-smoke.php": {
+    "type": "text",
+    "tokens": [
+      "BoilerplatePluginName",
+      "BOILERPLATE_",
+      "boilerplate_",
+      "boilerplate-nonce",
+      "plugin_name_global_params",
+      "plugin-name",
+      "wpbb_",
+      "wpbb-",
+      "Boilerplate integration translation probe",
+      "boilerplate-"
+    ]
+  },
+  "uninstall.php": {
+    "type": "text",
+    "tokens": [
+      "plugin-boilerplate"
+    ]
+  }
+}

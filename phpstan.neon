@@ -3,21 +3,18 @@ includes:
 
 parameters:
     level: 5
-    reportUnmatchedIgnoredErrors: false
+    phpVersion: 80100
     paths:
         - admin/classes/
         - admin/templates/
         - public/classes/
         - public/templates/
-    bootstrapFiles:
+    scanFiles:
         - plugin-name.php
         - autoload.php
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
     excludePaths:
         analyseAndScan:
             - vendor (?)
-            - tests (?)
             - node_modules (?)
-    ignoreErrors:
-        # Sample: Ignore warnings if necessary
-        # - '#Unreachable statement - code above always terminates.#'
-        - '#Action callback returns .* but should not return anything\.#'

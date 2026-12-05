@@ -2,9 +2,32 @@
   "name": "plugin-boilerplate",
   "version": "1.0.0",
   "description": "WordPress plugin boilerplate.",
-  "main": "index.js",
   "scripts": {
-    "build": "gulp"
+    "build": "gulp",
+    "watch": "gulp watch",
+    "dev": "gulp dev",
+    "test:build": "node --test tasks/tests/build.test.js",
+    "build:admin": "gulp build-admin",
+    "build:public": "gulp build-public",
+    "build:css": "gulp build-css",
+    "build:js": "gulp build-js",
+    "build:images": "gulp build-images",
+    "watch:admin": "gulp watch-admin",
+    "watch:public": "gulp watch-public",
+    "clean": "gulp clean",
+    "rebuild": "gulp rebuild",
+    "version:sync": "gulp sync-version",
+    "test:assets": "node --test tasks/tests/assets.test.js",
+    "test:watch": "node --test tasks/tests/watch.test.js",
+    "lint": "node tasks/lint.js all",
+    "lint:js": "node tasks/lint.js js",
+    "lint:css": "node tasks/lint.js css",
+    "lint:fix": "node tasks/lint.js all --fix",
+    "lint:js:fix": "node tasks/lint.js js --fix",
+    "lint:css:fix": "node tasks/lint.js css --fix",
+    "check": "node tasks/lint.js all",
+    "test:lint-policy": "node --test tasks/tests/lint-policy.test.js",
+    "test:lint": "node --test tasks/tests/lint.test.js"
   },
   "repository": {
     "type": "git",
@@ -27,17 +50,21 @@
     "url": ""
   },
   "devDependencies": {
-    "gulp": "^4.0.2",
-    "gulp-clean-css": "^4.3.0",
-    "gulp-concat": "^2.6.1",
-    "gulp-imagemin": "^7.0.1",
-    "gulp-load-plugins": "^2.0.7",
-    "gulp-plumber": "^1.2.1",
-    "gulp-sass": "^5.0.0",
-    "gulp-sourcemaps": "^3.0.0",
-    "gulp-uglify": "^3.0.2",
-    "gulp-watch": "^5.0.1",
-    "gulp-replace": "^1.1.4",
-    "sass-embedded": "1.70.0"
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "gulp": "^5.0.1",
+    "sass-embedded": "^1.93.0",
+    "sharp": "^0.35.6",
+    "stylelint": "^17.0.0",
+    "stylelint-config-recommended-scss": "^17.0.1",
+    "svgo": "^4.0.0",
+    "terser": "^5.44.0"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11 <12"
   }
 }

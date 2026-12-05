@@ -7,277 +7,302 @@
 
 namespace BoilerplatePluginName\Admin;
 
-/** Prevent direct access */
-if ( ! function_exists( 'add_action' ) ) {
-	header( 'HTTP/1.0 401 Unauthorized' );
+if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 /**
- * Class to init all basic plugin setup.
+ * Initialize the plugin and its shared WordPress infrastructure.
  *
  * @since 1.0.0
  */
 final class PluginInit {
 	/**
-	 * Instance of this class.
+	 * Singleton instance.
 	 *
 	 * @var self|null
-	 * @since 1.0.0
 	 */
 	protected static ?self $instance = null;
 
 	/**
-	 * Prefix plugin
+	 * Plugin slug and text domain.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
 	private static string $prefix = 'plugin-name';
 
 	/**
-	 * Define the plugin script object name
+	 * Plugin-specific JavaScript object name.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
-	private static string $global_params_object_name = 'global_params';
+	private static string $global_params_object_name = 'plugin_name_global_params';
 
 	/**
-	 * Define assets version
+	 * Cached plugin header version.
 	 *
-	 * @var string
-	 * @since 1.0.0
+	 * @var string|null
 	 */
-	private static string $file_version = '20260820';
+	private static ?string $file_version = null;
 
 	/**
-	 * Define admin css handle
+	 * Administrative stylesheet handle suffix.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
 	private static string $admin_css_file = '-admin-main-css';
 
 	/**
-	 * Define public css handle
+	 * Public stylesheet handle suffix.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
 	private static string $public_css_file = '-main-css';
 
 	/**
-	 * Define admin js handle
+	 * Administrative script handle suffix.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
 	private static string $admin_js_file = '-admin-main-js';
 
 	/**
-	 * Define public js handle
+	 * Public script handle suffix.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
 	private static string $public_js_file = '-main-js';
 
 	/**
-	 * Define plugin absolute path
+	 * Plugin absolute path.
 	 *
 	 * @var string|null
-	 * @since 1.0.0
 	 */
 	public static ?string $plugin_path = '';
 
 	/**
-	 * Define plugin url
+	 * Plugin URL.
 	 *
 	 * @var string|null
-	 * @since 1.0.0
 	 */
 	public static ?string $plugin_url = '';
 
 	/**
-	 * Prefix plugin
-	 *
-	 * @var array
-	 * @since 1.0.0
-	 */
-	private static array $global_params = [];
-
-	/**
-	 * Secure nonce for ajax calls
+	 * Nonce action for AJAX calls.
 	 *
 	 * @var string
-	 * @since 1.0.0
 	 */
 	private static string $nonce = 'boilerplate-nonce';
 
 	/**
-	 * Initialize the plugin
+	 * Register the lifecycle and asset hooks.
 	 *
-	 * @see   get_plugin_prefix() to get plugin text domain;
-	 * @see   get_plugin_path() to get absolut plugin path;
-	 * @see   get_plugin_url() to get plugin url;
-	 * @see   ajax_check_referer() to validate ajax calls
 	 * @since 1.0.0
 	 */
 	protected function __construct() {
-
-		if ( empty( self::$global_params ) ) {
-			self::$global_params = [
-				'ajax_url' => admin_url( 'admin-ajax.php' ),
-				'nonce'    => wp_create_nonce( self::$nonce ),
-				'home_url' => home_url(),
-			];
-		}
-
-		/** Define plugin absolute path */
 		if ( empty( self::$plugin_path ) ) {
 			self::$plugin_path = BOILERPLATE_DIR_PATH;
 		}
-
-		/** Define plugin absolute path */
 		if ( empty( self::$plugin_url ) ) {
 			self::$plugin_url = BOILERPLATE_DIR_URL;
 		}
 
-		/** Load plugin text domain */
-		add_action( 'plugins_loaded', [ $this, 'load_plugin_text_domain' ] );
-
-		/** Load admin global styles and script */
+		add_action( 'init', [ $this, 'load_plugin_text_domain' ], 0 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'load_admin_style_and_scripts' ] );
-
-		/** Load public global styles and script */
 		add_action( 'wp_enqueue_scripts', [ $this, 'load_public_style_and_scripts' ] );
-
-		/** Flush plugin rewrite rules */
-		add_action( 'init', [ $this, 'flush_rewrite_rules' ] );
-
-		/** Execute plugin updates */
 		add_action( 'init', [ $this, 'plugin_update_action' ] );
+		add_action( 'init', [ $this, 'flush_rewrite_rules' ], 99 );
 	}
 
 	/**
-	 * Return an instance of this class.
+	 * Return the singleton instance.
 	 *
-	 * @return self A single instance of this class.
+	 * @return self
 	 * @since 1.0.0
 	 */
 	public static function get_instance(): self {
-		/** If the single instance hasn't been set, set it now. */
-		if ( is_null( self::$instance ) ) {
+		if ( null === self::$instance ) {
 			self::$instance = new self();
 		}
-
 		return self::$instance;
 	}
 
 	/**
-	 * Validate ajax calls
+	 * Validate the capability and nonce for AJAX calls.
 	 *
-	 * @param bool $is_admin_request check if is admin request.
+	 * @param bool $is_admin_request Whether administrator capability is required.
+	 * @return void
 	 * @since 1.0.0
 	 */
 	public static function ajax_check_referer( bool $is_admin_request = true ): void {
-		if ( $is_admin_request ) {
-			if ( ! current_user_can( 'manage_options' ) ) {
-				header( 'HTTP/1.0 403 Forbidden' );
-				exit;
-			}
+		if ( $is_admin_request && ! current_user_can( 'manage_options' ) ) {
+			wp_die( '', '', [ 'response' => 403 ] );
+		} else {
+			check_ajax_referer( self::$nonce, 'nonce' );
 		}
-
-		check_ajax_referer( self::$nonce, 'nonce' );
 	}
 
 	/**
-	 * Load the plugin text domain for translation.
+	 * Register the local translation directory at init.
 	 *
 	 * @return void
 	 * @since 1.0.0
 	 */
 	public function load_plugin_text_domain(): void {
-		/*
-		 * Sorry, but I prefer using a standard translation package for my country's language; I don't like unfair warnings.
-		 */
+		$directory = dirname( plugin_basename( BOILERPLATE_MAIN_FILE ) );
+		$path      = '.' === $directory ? 'lang' : $directory . '/lang';
+
+		// Keep bundled translations available for plugins distributed outside WordPress.org.
 		// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound
-		load_plugin_textdomain( self::$prefix, false, dirname( plugin_basename( __FILE__ ) ) . '/lang/' );
+		load_plugin_textdomain( self::$prefix, false, $path );
 	}
 
 	/**
-	 * Load admin styles and scripts.
+	 * Load administrative assets unless a plugin-specific filter disables them.
 	 *
+	 * @param string $hook_suffix Current admin screen hook suffix.
 	 * @return void
 	 * @since 1.0.0
 	 */
-	public function load_admin_style_and_scripts(): void {
-		if ( $this->assets_exists( 'admin.min.css', false, true ) ) {
-			wp_enqueue_style( self::$prefix . self::$admin_css_file, self::$plugin_url . 'admin/assets/css/admin.min.css', [], self::$file_version );
+	public function load_admin_style_and_scripts( string $hook_suffix = '' ): void {
+		if ( ! apply_filters( 'boilerplate_enqueue_admin_assets', true, $hook_suffix ) ) {
+			return;
 		}
-		if ( $this->assets_exists( 'admin.min.js', true, true ) ) {
-			wp_enqueue_script( self::$prefix . self::$admin_js_file, self::$plugin_url . 'admin/assets/js/admin.min.js', [ 'jquery' ], self::$file_version, true );
-			wp_localize_script( self::$prefix . self::$admin_js_file, self::$global_params_object_name, self::$global_params );
-		}
+		$this->enqueue_assets( true );
 	}
 
 	/**
-	 * Load styles and scripts.
+	 * Load public assets unless a plugin-specific filter disables them.
 	 *
 	 * @return void
 	 * @since 1.0.0
 	 */
 	public function load_public_style_and_scripts(): void {
-		if ( $this->assets_exists( 'public.min.css', false, false ) ) {
-			wp_enqueue_style( self::$prefix . self::$public_css_file, self::$plugin_url . 'public/assets/css/public.min.css', [], self::$file_version );
+		if ( ! apply_filters( 'boilerplate_enqueue_public_assets', true ) ) {
+			return;
 		}
-		if ( $this->assets_exists( 'public.min.js', true, false ) ) {
-			wp_enqueue_script( self::$prefix . self::$public_js_file, self::$plugin_url . 'public/assets/js/public.min.js', [ 'jquery' ], self::$file_version, true );
-			wp_localize_script( self::$prefix . self::$public_js_file, self::$global_params_object_name, self::$global_params );
+		$this->enqueue_assets( false );
+	}
+
+	/**
+	 * Enqueue the existing CSS/JS bundles and provide request-specific script data.
+	 *
+	 * @param bool $is_admin Whether to use the administrative assets.
+	 * @return void
+	 */
+	private function enqueue_assets( bool $is_admin ): void {
+		$scope      = $is_admin ? 'admin' : 'public';
+		$css_file   = $scope . '.min.css';
+		$js_file    = $scope . '.min.js';
+		$css_handle = self::$prefix . ( $is_admin ? self::$admin_css_file : self::$public_css_file );
+		$js_handle  = self::$prefix . ( $is_admin ? self::$admin_js_file : self::$public_js_file );
+		$assets_url = self::get_plugin_url() . $scope . '/assets/';
+
+		if ( $this->assets_exists( $css_file, false, $is_admin ) ) {
+			wp_enqueue_style( $css_handle, $assets_url . 'css/' . $css_file, [], $this->asset_version( $css_file, false, $is_admin ) );
+		}
+		if ( $this->assets_exists( $js_file, true, $is_admin ) ) {
+			wp_enqueue_script( $js_handle, $assets_url . 'js/' . $js_file, [ 'jquery' ], $this->asset_version( $js_file, true, $is_admin ), true );
+			$params = [
+				'ajax_url' => admin_url( 'admin-ajax.php' ),
+				'nonce'    => wp_create_nonce( self::$nonce ),
+				'home_url' => home_url(),
+			];
+			wp_localize_script( $js_handle, self::$global_params_object_name, $params );
 		}
 	}
 
 	/**
-	 * Verify if asset exist.
+	 * Resolve a relative file within the existing CSS or JavaScript asset directory.
 	 *
-	 * @param string $file     asset file path.
-	 * @param bool   $is_js    check if is js file.
-	 * @param bool   $is_admin check if is admin assets.
+	 * @param string $file Relative asset file name.
+	 * @param bool   $is_js Whether this is JavaScript.
+	 * @param bool   $is_admin Whether this is an administrative asset.
+	 * @return string
+	 */
+	private function asset_path( string $file, bool $is_js, bool $is_admin ): string {
+		if ( '' === $file || str_contains( $file, "\0" ) || str_contains( $file, ':' ) ) {
+			return '';
+		}
+		$file = str_replace( '\\', '/', $file );
+		foreach ( explode( '/', $file ) as $part ) {
+			if ( '' === $part || '.' === $part || '..' === $part ) {
+				return '';
+			}
+		}
+		$base = realpath( self::get_plugin_path() . ( $is_admin ? 'admin/assets/' : 'public/assets/' ) . ( $is_js ? 'js/' : 'css/' ) );
+		if ( false === $base || ! is_dir( $base ) ) {
+			return '';
+		}
+		$path = realpath( $base . DIRECTORY_SEPARATOR . $file );
+		if ( false === $path || ! is_file( $path ) ) {
+			return '';
+		}
+		$normalize = static function ( string $value ): string {
+			return '\\' === DIRECTORY_SEPARATOR ? strtolower( str_replace( '\\', '/', $value ) ) : $value;
+		};
+		$prefix    = rtrim( $normalize( $base ), '/' ) . '/';
+		return str_starts_with( $normalize( $path ), $prefix ) ? $path : '';
+	}
+
+	/**
+	 * Check whether a compiled asset exists and is readable.
 	 *
+	 * @param string $file Relative asset file name.
+	 * @param bool   $is_js Whether this is JavaScript.
+	 * @param bool   $is_admin Whether this is an administrative asset.
 	 * @return bool
 	 * @since 1.0.0
 	 */
 	public function assets_exists( string $file, bool $is_js, bool $is_admin ): bool {
-		$path        = $is_admin ? 'admin/assets/' : 'public/assets/';
-		$asset_file  = $is_js ? 'js/' : 'css/';
-		$assets_path = self::$plugin_path . $path . $asset_file;
-
-		return file_exists( $assets_path . $file );
+		$path = $this->asset_path( $file, $is_js, $is_admin );
+		return '' !== $path && is_file( $path ) && is_readable( $path );
 	}
 
 	/**
-	 * Return plugin absolute path.
+	 * Use the plugin release version, or the file modification time in script debug mode.
+	 *
+	 * @param string $file Relative asset file name.
+	 * @param bool   $is_js Whether this is JavaScript.
+	 * @param bool   $is_admin Whether this is an administrative asset.
+	 * @return string|null
+	 */
+	private function asset_version( string $file, bool $is_js, bool $is_admin ): ?string {
+		if ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ) {
+			$path = $this->asset_path( $file, $is_js, $is_admin );
+			if ( '' !== $path && is_file( $path ) ) {
+				$modified = filemtime( $path );
+				if ( false !== $modified ) {
+					return (string) $modified;
+				}
+			}
+		}
+		$version = self::get_plugin_version();
+		return '' !== $version ? $version : null;
+	}
+
+	/**
+	 * Return the absolute plugin directory, including the trailing slash.
 	 *
 	 * @return string
 	 * @since 1.0.0
 	 */
 	public static function get_plugin_path(): string {
-		return self::$plugin_path;
+		return trailingslashit( self::$plugin_path ? self::$plugin_path : BOILERPLATE_DIR_PATH );
 	}
 
 	/**
-	 * Return plugin url.
+	 * Return the plugin URL, including the trailing slash.
 	 *
 	 * @return string
 	 * @since 1.0.0
 	 */
 	public static function get_plugin_url(): string {
-		return self::$plugin_url;
+		return trailingslashit( self::$plugin_url ? self::$plugin_url : BOILERPLATE_DIR_URL );
 	}
 
 	/**
-	 * Get plugin prefix to internationalization.
+	 * Return the plugin slug and text domain.
 	 *
 	 * @return string
 	 * @since 1.0.0
@@ -287,7 +312,7 @@ final class PluginInit {
 	}
 
 	/**
-	 * Flush WordPress rewrite rules.
+	 * Flush rewrite rules after other init callbacks have registered them.
 	 *
 	 * @return void
 	 * @since 1.0.0
@@ -300,49 +325,49 @@ final class PluginInit {
 	}
 
 	/**
-	 * Plugin activate hook.
+	 * Schedule a rewrite flush and record the initially installed plugin version.
 	 *
 	 * @return void
 	 * @since 1.0.0
 	 */
 	public static function plugin_activate_action(): void {
-		if ( ! get_option( 'boilerplate_flush_rewrite' ) ) {
-			add_option( 'boilerplate_flush_rewrite', true );
-		}
-		if ( ! get_option( 'boilerplate_plugin_version' ) ) {
+		update_option( 'boilerplate_flush_rewrite', true );
+		if ( false === get_option( 'boilerplate_plugin_version' ) ) {
 			add_option( 'boilerplate_plugin_version', self::get_plugin_version() );
 		}
 	}
 
 	/**
-	 * Plugin deactivate hook.
+	 * Execute plugin-specific deactivation actions.
 	 *
 	 * @return void
 	 * @since 1.0.0
 	 */
 	public static function plugin_deactivate_action(): void {
-		// TODO: implements deatctivate actions here.
+		// TODO: Implement plugin-specific deactivation actions here.
 	}
 
 	/**
-	 * Execute plugin db updates or other actions.
+	 * Execute plugin-specific updates.
 	 *
 	 * @return void
 	 * @since 1.0.0
 	 */
 	public function plugin_update_action(): void {
-		// TODO: implements update actions here.
+		// TODO: Implement migrations and record the version only after they succeed.
 	}
 
 	/**
-	 * Return plugin version.
+	 * Read and cache the version directly from the main plugin header.
 	 *
 	 * @return string
 	 * @since 1.0.0
 	 */
 	public static function get_plugin_version(): string {
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-
-		return get_plugin_data( BOILERPLATE_MAIN_FILE )['Version'];
+		if ( null === self::$file_version ) {
+			$data               = get_file_data( BOILERPLATE_MAIN_FILE, [ 'Version' => 'Version' ], 'plugin' );
+			self::$file_version = (string) ( $data['Version'] ?? '' );
+		}
+		return self::$file_version;
 	}
 }

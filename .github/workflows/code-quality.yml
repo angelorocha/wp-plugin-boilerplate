@@ -1,49 +1,271 @@
-name: PHP Quality Assurance
+name: Continuous Integration
 
 on:
   push:
-    branches: [ main, master, develop ]
+    branches: ['**']
   pull_request:
-    branches: [ main, master, develop ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  validate-and-format:
-    name: Validate and Format Code
+  php-foundation:
+    name: PHP foundation (${{ matrix.php }})
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP Environment
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@v6
         with:
-          php-version: '8.2'
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Check PHP syntax
+        run: git ls-files -z '*.php' | xargs -0 -n 1 php -l
+      - name: Run dependency-free foundation checks
+        run: php tests/foundation-check.php
+      - name: Run dependency-free environment checks
+        run: php tests/environment-check.php
+      # BEGIN GENERATOR CHECKS
+      - name: Run dependency-free generator checks
+        run: php tests/generator-check.php
+      # END GENERATOR CHECKS
+
+  php-quality:
+    name: PHP quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: dom, mbstring, tokenizer, xml, xmlwriter
+          coverage: none
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+      # composer.lock is intentionally not tracked. Resolve on this runner; never cache vendor.
+      - name: Install development dependencies
+        id: install
+        run: composer install --prefer-dist --no-progress --no-interaction
+      - name: Audit Composer dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: composer audit --no-interaction
+      - name: Check WordPress coding standards
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: composer phpcs
+      # BEGIN GENERATOR CHECKS
+      - name: Check generated WordPress coding standards
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: composer test:generator -- --phpcs
+      # END GENERATOR CHECKS
+      - name: Run PHPStan
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: composer phpstan
+
+  php-unit:
+    name: PHP unit tests (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: dom, mbstring, tokenizer, xml, xmlwriter
+          coverage: none
+      - name: Install development dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+      - name: Run Pest tests
+        run: composer test
+
+  frontend-quality:
+    name: Frontend quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Verify Node and npm versions
+        run: |
+          node --version
+          npm --version
+          node -e 'if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+          test "$(npm --version | cut -d. -f1)" = 11
+      - name: Install locked dependencies
+        id: install
+        run: npm ci
+      - name: Audit NPM dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm audit
+      - name: Run ESLint and Stylelint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+  frontend-tests:
+    name: Frontend and build tooling tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Verify Node and npm versions
+        run: |
+          node --version
+          npm --version
+          node -e 'if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+          test "$(npm --version | cut -d. -f1)" = 11
+      - name: Install locked dependencies
+        id: install
+        run: npm ci
+      - name: Test asset pipeline
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:build
+      - name: Test real asset compilation
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:assets
+      - name: Test watch recovery
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:watch
+      - name: Test lint policy
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:lint-policy
+      - name: Test lint tooling
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:lint
+
+  distribution:
+    name: Build and distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No quality or test job dependency: lint must never prevent the build.
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
           tools: composer:v2
           coverage: none
-
-      - name: Cache Composer Dependencies
-        uses: actions/cache@v4
+      - name: Verify Node and npm versions
+        run: |
+          node --version
+          npm --version
+          node -e 'if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+          test "$(npm --version | cut -d. -f1)" = 11
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build verified plugin ZIP
+        run: composer build
+      - name: Test distribution implementation
+        run: composer test:distribution
+      # BEGIN GENERATOR CHECKS
+      - name: Verify Composer command and generated plugin regression tests
+        run: composer test:generator -- --composer --node
+      # END GENERATOR CHECKS
+      - name: Check repeat build and write SHA-256 manifest
+        run: |
+          (
+            cd .build
+            shopt -s nullglob
+            archives=(*.zip)
+            test "${#archives[@]}" -eq 1
+            sha256sum "${archives[0]}" > SHA256SUMS
+          )
+          composer build
+          (cd .build && sha256sum --check SHA256SUMS)
+      - name: Upload verified distribution artifact
+        uses: actions/upload-artifact@v7
         with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-composer-
+          name: plugin-distribution
+          path: |
+            .build/*.zip
+            .build/SHA256SUMS
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Install Composer Dependencies
-        run: composer install --prefer-dist --no-progress --no-interaction
-
-      - name: Run PHPCBF (Auto Fix Indentation & Style)
-        run: composer phpcbf || true
-
-      - name: Commit Automated Fixes
-        uses: stefanzweifel/git-auto-commit-action@v5
+  wordpress:
+    name: WordPress and Plugin Check (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    env:
+      WPBB_TEST_WORDPRESS_IMAGE: wordpress:php${{ matrix.php }}-apache
+      WPBB_TEST_CLI_IMAGE: wordpress:cli-php${{ matrix.php }}
+      WPBB_TEST_OPEN_BROWSER: '0'
+    steps:
+      - uses: actions/checkout@v6
         with:
-          commit_message: "style: auto-fix code formatting with phpcbf"
-          file_pattern: "**/*.php"
-
-      - name: Run PHPCS Check
-        run: composer phpcs
-
-      - name: Run PHPStan Check
-        run: composer phpstan
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Verify Node and npm versions
+        run: |
+          node --version
+          npm --version
+          node -e 'if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+          test "$(npm --version | cut -d. -f1)" = 11
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Compile assets independently of lint
+        run: npm run build
+      - name: Verify Docker Compose
+        run: docker compose version
+      # The existing command runs real smoke tests before Plugin Check and cleans its own session.
+      - name: Run WordPress smoke tests and Plugin Check
+        run: composer test:plugin-check

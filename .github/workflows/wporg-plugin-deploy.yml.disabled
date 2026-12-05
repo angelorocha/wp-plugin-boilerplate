@@ -1,0 +1,78 @@
+# Inactive template. GitHub only discovers workflow files ending in .yml or .yaml.
+# Enable only for an approved derived plugin after configuring a protected environment.
+name: Deploy to WordPress.org (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_publication:
+        description: 'I authorize publication of the selected existing release tag to WordPress.org.'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: wordpress-org-publication
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.ref_type == 'tag' && inputs.confirm_publication }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: wordpress-org-publication
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Verify publication configuration
+        env:
+          SLUG: ${{ vars.WPORG_PLUGIN_SLUG }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$SLUG" =~ ^[a-z0-9][a-z0-9-]*$ ]]
+          test "$SLUG" != plugin-name
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -f "$SLUG.php"
+          node -e 'if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+          test "$(npm --version | cut -d. -f1)" = 11
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build verified distribution
+        run: composer build
+      - name: Verify staging and release identity
+        env:
+          SLUG: ${{ vars.WPORG_PLUGIN_SLUG }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          test -s ".build/$SLUG.zip"
+          test -f ".build/build_test/$SLUG/$SLUG.php"
+          test -f ".build/build_test/$SLUG/composer.json"
+          test "$(node -p 'require("./package.json").version')" = "${TAG#v}"
+          sha256sum ".build/$SLUG.zip"
+      - name: Publish the validated staging directory
+        uses: 10up/action-wordpress-plugin-deploy@stable
+        with:
+          generate-zip: false
+          dry-run: false
+        env:
+          SLUG: ${{ vars.WPORG_PLUGIN_SLUG }}
+          BUILD_DIR: .build/build_test/${{ vars.WPORG_PLUGIN_SLUG }}
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
